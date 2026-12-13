@@ -161,7 +161,8 @@ export function createActorsView(scene, game, compile) {
       if (!a) continue;
       const k = a.atk && a.atk.seq === o.seq ? a.atk : null, u = m.material.uniforms;
       u.uT.value = game.frame / 60;
-      if (k) {                                                   // wind-up fill → strike flare (a leap strikes on landing)
+      if (k && k.parried) { o.fade = Math.max(0, o.fade - dt * 9); u.uHot.value = 0; }   // parried: the warning snaps out
+      else if (k) {                                              // wind-up fill → strike flare (a leap strikes on landing)
         const leap = k.A.shape === 'leap', strike = leap ? k.w + k.a : k.w;
         u.uU.value = Math.min(1, k.t / strike);
         u.uLast.value = k.t < strike ? Math.max(0, Math.min(1, 1 - (strike - k.t) / 12)) : 0;

@@ -1,0 +1,35 @@
+{
+ "frame": 406,
+ "hero": {
+  "hp": 342,
+  "state": "guard",
+  "musou": 8.7
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 420,
+   "state": "attack",
+   "atk": {
+    "id": "storm",
+    "t": 46,
+    "w": 56
+   }
+  }
+ ],
+ "warn": [
+  "不可擋 月牙狂嵐 0.2 UNBLOCKABLE · Crescent Storm · 閃避或離開範圍 Dodge, or leave the area"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": []
+}

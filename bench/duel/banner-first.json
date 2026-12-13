@@ -1,5 +1,5 @@
 {
- "frame": 372,
+ "frame": 373,
  "hero": {
   "hp": 342,
   "state": "idle",
@@ -27,9 +27,9 @@
    "name": "呂布",
    "tint": "#f5cf4a",
    "broken": false,
-   "rage": true
+   "rage": false
   }
  ],
- "parry": "",
+ "parry": "0",
  "dmg": []
 }

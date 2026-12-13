@@ -87,12 +87,39 @@ const SCENES = {
   // the banner: first time (name · seconds · hint) vs the third time (name · seconds)
   banner: async () => {
     const page = await open(free('lubu'));
-    const run = () => page.evaluate(() => { B.clear(); B.place('duo0', 3.5); B.cam(0, 0.6); const A = window.__duel.game.actors, a = A.get('duo0'); a.atk = null; a.state = 'idle'; A.force('duo0', 'sweep'); B.steps(12); });
+    const run = () => page.evaluate(() => { B.clear(); B.place('duo0', 3.5); B.cam(0, 0.6); const A = window.__duel.game.actors, a = A.get('duo0'); a.atk = null; a.state = 'idle'; A.force('duo0', 'sweep'); B.steps(12); window.__duel.render(); });
     await run(); const first = await shot(page, 'banner-first');
     await page.evaluate(() => { window.__duel.game.hero.iframes = 9999; B.steps(140); });
-    await run(); await page.evaluate(() => { B.steps(140); }); await run();
+    await run(); await page.evaluate(() => { B.steps(140); window.__duel.render(); }); await run();
     const third = await shot(page, 'banner-repeat');
     assert(/退出圈外/.test(first.warn[0]) && !/退出圈外/.test(third.warn[0]) && /旋戟掃陣/.test(third.warn[0]), 'hint the first 2 times only');
+    await page.close();
+  },
+  // a parry: guard pressed 3 sf before 呂布's sweep comes out → 「格開」, the attack cancelled, poise − half
+  parry: async () => {
+    const page = await open(free('lubu'));
+    const r = await page.evaluate(() => {
+      B.clear(); B.place('duo0', 3.2); B.cam(0, 0.45);
+      const g = window.__duel.game, A = g.actors, a = A.get('duo0'), hp = g.hero.hp;
+      A.force('duo0', 'sweep'); const k = a.atk, strike = k.w + 1;
+      B.steps(strike - 3 - k.t);
+      B.steps(1, { pressed: { guard: true }, held: { guard: true } }); B.steps(14, { held: { guard: true } });
+      return { parried: !!k.parried, hpLost: hp - g.hero.hp, poise: a.poise / a.poiseMax, parries: g.hero.parries };
+    });
+    const info = await shot(page, 'parry', r);
+    assert(r.parried && r.hpLost === 0 && r.parries === 1 && Math.abs(r.poise - 0.5) < 1e-9, 'parry in the page');
+    assert(+info.parry > 0.5, '「格開」 shows');
+    await page.close();
+  },
+  // an unblockable: 呂布's storm against a held guard — red edge, 「不可擋」, the blow goes through
+  unblockable: async () => {
+    const page = await open(free('lubu'));
+    await page.evaluate(() => { B.clear(); B.place('duo0', 3.5); B.cam(0, 0.6); const A = window.__duel.game.actors; A.force('duo0', 'storm'); B.steps(A.get('duo0').atk.w - 10, { held: { guard: true }, pressed: {} }); });
+    const info = await shot(page, 'unblockable');
+    assert(/不可擋/.test(info.warn[0]) && info.hero.state === 'guard');
+    const r = await page.evaluate(() => { const g = window.__duel.game, hp = g.hero.hp; B.steps(14, { held: { guard: true } }); return { hpLost: hp - g.hero.hp, guards: g.hero.guards }; });
+    await shot(page, 'unblockable-hit', r);
+    assert(r.hpLost >= 30 && r.guards === 0, 'the unblockable goes through the guard');
     await page.close();
   },
 };

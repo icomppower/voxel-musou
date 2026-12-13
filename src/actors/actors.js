@@ -65,6 +65,8 @@ import { moveClip, lungeAt } from '../hero/moveset.js';
 import { cadence, LOCO } from '../hero/locomotion.js';
 import { ST, CROWD, wrap } from '../crowd/crowd.js';
 import { inShapeAt } from '../combat/combat.js';
+import { guardBoss } from '../hero/guard.js';
+import { DUEL } from './duel.js';
 
 const DT = 1 / 60;
 export const ACTOR = {
@@ -183,7 +185,7 @@ export function createActors(game) {
       state: 'idle', stT: 0, mode: foe ? 'join' : 'follow', hx: x, hz: z, rx: x, rz: z, far: false,
       attacks: foe ? prepAttacks(kit, d.attacks || kit.bossAttacks || SPEAR) : null, atk: null, taunt: foe && kit.clips.taunt ? ACTOR.taunt : 0, seq: 0, pause: 0, cd: foe ? ACTOR.intro : 0,
       move: null, moveT: 0, moveSeq: 0, keyBase: 0, str: 0, tgt: -1, tgtA: null,
-      speed: 0, phase: 0, flash: 0, lastHit: -1, chipKey: -1,
+      speed: 0, phase: 0, flash: 0, lastHit: -1, chipKey: -1, counterT: 0, breakT: 0, enraged: false,
       anim: { id: 'idle', t: 0, k: 0, seq: -2, mv: null, mt: 0 },   // render reads: clip id, clip time, run speed share, blend seq
     };
     a.r = ACTOR.r * a.scale;
@@ -204,15 +206,19 @@ export function createActors(game) {
   };
 
   // ---- damage (combat.js)
+  /** Poise gone: the swing is cancelled and he staggers (free hits); it refills when he recovers. */
+  function breakPoise(a) { a.poise = 0; a.atk = null; a.taunt = 0; a.y = 0; a.breakT = ACTOR.stagger; set(a, 'stagger'); }
   A.hurt = (a, dmg, heavy, musou) => {
+    const counter = a.counterT > 0;
+    if (counter) dmg *= DUEL.counterK;                               // guard.js: the opening after a parry
     a.hp = Math.max(0, a.hp - dmg); a.flash = heavy ? 12 : 7;
     const off = a.retreatAt && a.hp <= a.hpMax * a.retreatAt, fell = !off && a.hp <= 0;
     let stagger = false;
     if (!off && !fell && a.state !== 'stagger' && a.y < 0.3) {       // (never mid-leap: he would drop out of the air)
       a.poise -= dmg * (heavy ? 1.6 : 1) * (musou ? 0.5 : 1);
-      if (a.poise <= 0) { a.poise = a.poiseMax; a.atk = null; a.taunt = 0; set(a, 'stagger'); stagger = true; }
+      if (a.poise <= 0) { breakPoise(a); stagger = true; }
     }
-    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax });
+    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, tint: a.tint });
     if (off) { a.hp = Math.max(1, a.hp); retreat(a, null, true); }
     else if (fell) { a.dead = true; a.atk = null; a.y = 0; set(a, 'down'); emit('actor:down', { key: a.key, x: a.x, z: a.z }); }
     return off || fell;
@@ -271,7 +277,17 @@ export function createActors(game) {
     if (first) emit('actor:strike', { key: a.key, kind: D.shape === 'ring' ? 'circle' : D.shape === 'rays' ? 'lane' : D.shape, x: ox, z: oz, yaw: k.yaw,
       r: D.r || D.r1 || 0, len: D.len || 0, w: D.w || 0, n: D.shape === 'rays' ? D.n : 1 });
     const inside = inAttack(D, ox, oz, k.yaw, h.x, h.z, reach);
-    if (inside && h.y < 1.2) h.hurt(Math.round(D.dmg * game.diff.dmg), lane ? a.x : ox, lane ? a.z : oz, true, ACTOR.heroIF);
+    if (inside && h.y < 1.2 && !k.parried) {
+      // guard.js: a guarding hero parries it (the attack is cancelled: he drops into his recovery, poise − half), blocks
+      // it (chip on the first tick), or — unblockable / from behind / no guard — takes it
+      const dmg = Math.round(D.dmg * game.diff.dmg), fx = lane ? a.x : ox, fz = lane ? a.z : oz;
+      const g = h.iframes > 0 || h.state === 'dodge' || h.state === 'musou' ? null : guardBoss(h, game, a, k, D, dmg, fx, fz);
+      if (g === 'parry') {
+        k.parried = true; k.t = k.w + k.a; a.y = 0; a.counterT = DUEL.counter;
+        if (a.state !== 'stagger') { a.poise -= a.poiseMax * DUEL.parryPoise; if (a.poise <= 0) breakPoise(a); }
+      } else if (!g) h.hurt(dmg, fx, fz, true, ACTOR.heroIF, true);
+    }
+    if (k.parried) return;                                            // cancelled: the soldiers round him are spared too
     if (lane) D.spec.len = reach;
     if (D.shape === 'rays') for (let i = 0; i < D.n; i++) game.combat.npcStrike(D.spec, ox, oz, k.yaw + i * 2 * Math.PI / D.n, k.key, true);
     else game.combat.npcStrike(D.spec, ox, oz, k.yaw, k.key, true);
@@ -295,7 +311,7 @@ export function createActors(game) {
   }
   function boss(a) {
     if (a.state === 'attack') return attack(a);
-    if (a.state === 'stagger') { if (a.stT >= ACTOR.stagger) set(a, 'idle'); return; }
+    if (a.state === 'stagger') { if (a.stT >= a.breakT) { a.poise = a.poiseMax; a.breakT = 0; set(a, 'idle'); } return; }
     const h = game.hero, dx = h.x - a.x, dz = h.z - a.z, d = Math.hypot(dx, dz), face = Math.atan2(dx, dz);
     if (a.taunt > 0 && !h.dead) { a.taunt--; turn(a, face, ACTOR.turn); return; }
     if (a.cd > 0) a.cd--;
@@ -449,6 +465,7 @@ export function createActors(game) {
     for (const a of A.list) {
       if (a.state === 'gone' || (a.isFoe && game.hitstop > 0)) continue;
       a.stT++; a.speed = 0;
+      if (a.counterT > 0) a.counterT--;
       if (a.state === 'retreat') runOff(a);
       else if (a.state === 'down') { if (a.stT > ACTOR.downGone) set(a, 'gone'); }
       else if (a.isFoe) boss(a);

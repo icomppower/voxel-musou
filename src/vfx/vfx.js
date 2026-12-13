@@ -1151,6 +1151,13 @@ export function createVfx(scene, game, world) {
       }
     }
   });
+  // officer duels: a parry (white-hot star in the boss's tint, a ring, a flash), a guarded blow (a small spark on the guard)
+  on('parry', (e) => {
+    const c = [((e.tint >> 16) & 255) / 255 * 2.6, ((e.tint >> 8) & 255) / 255 * 2.6, (e.tint & 255) / 255 * 2.6];
+    star(e.x, e.y, e.z, 2.4, 0.28, [3, 2.8, 2.4]); star(e.x, e.y, e.z, 1.6, 0.4, c, -1, 2); ring(e.x, e.z, 3.4, 0.45, c);
+    needleBurst(e.x, e.y, e.z, 16, 0, 0, 18, [[3, 2.8, 2.2], c], 0.05, 1.4); lightFlash(e.x, e.y, e.z, [1, 0.9, 0.7], 50, 0.25); flash(0.12);
+  });
+  on('guard', (e) => { star(e.x, e.y, e.z, e.boss ? 1.1 : 0.5, 0.12, [2.2, 2.0, 1.6]); needleBurst(e.x, e.y, e.z, e.boss ? 8 : 3, 0, 0, 10, [[2.4, 2.1, 1.5]], 0.035); });
   on('actor:hit', (e) => { if (e.stagger) { star(e.x, e.y + 0.5, e.z, 2.0, 0.3, [2.4, 2.0, 0.8]); ring(e.x, e.z, 3, 0.4, [2.2, 1.8, 0.8]); flash(0.08); } });
   on('pickup', (e) => {
     ring(e.x, e.z, 1.6, 0.45, [0.5, 2.0, 0.7]); star(e.x, 0.8, e.z, 1.1, 0.25, [1.2, 2.4, 1.0]);

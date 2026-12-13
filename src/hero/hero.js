@@ -13,6 +13,7 @@ import { applyRoll, createDodgeGhosts } from './anims/locomotion.js';
 import { clampWalk, ground } from '../world/map.js';
 import { emit } from '../core/events.js';
 import { CHARS } from '../chars/index.js';
+import { stepGuard, guardBlow, guardPose } from './guard.js';
 
 export function createHero(game) {
   const h = { char: CHARS.zhaoyun, kit: CHARS.zhaoyun.kit, dodgeX: 0, dodgeZ: 1, anim: { from: new Float32Array(POSE_SIZE) } };
@@ -23,7 +24,7 @@ export function createHero(game) {
     Object.assign(h, { dead: false, x, y: 0, z, vx: 0, vy: 0, vz: 0, yaw, hp: h.hpMax, musou: 0, state: 'idle', stateT: 0, move: null,
       moveT: 0, moveSeq: 0, grounded: true, airAttack: false, iframes: 0, speed: 0, runT: 0, runPhase: 0, combo: 0, comboT: 0,
       kos: 0, buf: null, bufT: 0, dodgeBuf: 0, jumpBuf: 0, musouBuf: 0, musouClip: null, musouT: 0,
-      airN: 0, moveAir: false, dodgeSeq: 0 });                // combo-system: air-string count, vault
+      airN: 0, moveAir: false, dodgeSeq: 0, guardAge: 0, guards: 0, parries: 0 });   // guard.js: parry clock, tallies                // combo-system: air-string count, vault
     Object.assign(h.anim, { id: 'idle', t: 0, k: 0, seq: -1, blendF: 1, blendN: 1, yaw,
       lean: 0,                        // run bank (locomotion)
       fx: x, fz: z, px: x, pz: z,     // spear-anim: root at the transition / last step (feet stay planted through a blend)
@@ -33,8 +34,9 @@ export function createHero(game) {
 
   /** Called by combat when an enemy strike connects. Any attack move armours against grunts; officers need `armor`.
    *  iframes: i-frames even when armour takes the blow (a boss's multi-tick attack lands once, src/actors). */
-  h.hurt = (dmg, fromX, fromZ, officer, iframes = 0) => {
+  h.hurt = (dmg, fromX, fromZ, officer, iframes = 0, boss = false) => {
     if (h.dead || h.iframes > 0 || h.state === 'musou' || h.state === 'dodge') return false;
+    if (!boss && guardBlow(h, fromX, fromZ)) return false;      // guarded (a boss blow was resolved by actors.js: guard.js)
     dmg = Math.round(dmg / h.defK);                           // defK: story buff (story/index.js reset / buff), 1 otherwise
     h.hp = Math.max(game.mode === 'free' ? 1 : 0, h.hp - dmg);   // free mode: the hero cannot die (the demo keeps running)
     h.musou = Math.min(h.musouMax, h.musou + dmg * 0.15);
@@ -68,6 +70,7 @@ export function createHero(game) {
     // musou part r3: one full gauge segment is enough (game.musou.ready; one Musou spends one of the 3 segments)
     else if (h.musouBuf && game.musou.ready() && h.grounded && h.state !== 'hurt') { h.musouBuf = 0; game.musou.start(inp); }
     else if (game.musou.stepSpecial?.(inp)) { /* the kit ran the hero this frame (Huang Zhong's aim mode) */ }
+    else if (stepGuard(h, inp, game)) { /* guarding (guard.js): no combo, slow strafe */ }
     else if (!stepCombo(h, inp, game)) stepLocomotion(h, inp, game.cam.yaw);
     if (stepPhysics(h) && h.state === 'jump') setState(h, 'land');
     [h.x, h.z] = clampWalk(h.x, h.z);                        // walkable area (src/world/map.js)
@@ -87,6 +90,7 @@ function animDesc(h) {
     // locomotion-dodge r2: after an air string (airN > 0) the fall uses the DW8 spread-arm descent
     case 'jump': return [h.airN ? 'airFall' : 'air', Math.min(1, Math.max(0, 0.5 - h.vy / (2 * LOCO.jumpV))), 0, -1];
     case 'land': return ['land', h.stateT / LOCO.landFrames, 0, -1];
+    case 'guard': return ['guard', (h.stateT % 90) / 90, 0, -1];
     case 'hurt': return ['hurt', h.dead ? Math.min(1, h.stateT / LOCO.hurtFrames) : h.stateT / LOCO.hurtFrames, 0, -1];
     default: return ['idle', (h.stateT % 150) / 150, 0, -1];
   }
@@ -101,7 +105,7 @@ function updateAnim(h) {
   if (id !== a.id || seq !== a.seq) {
     heroPose(h, _F); a.from.set(_F); turnPose(a.from, a.yaw - h.yaw);   // spear-anim: feet keep their ground spots
     a.fx = a.px; a.fz = a.pz;
-    a.blendN = h.kit.moves[id] ? 5 : id === 'dodge' ? 3 : id === 'run' ? 6 : 8;
+    a.blendN = h.kit.moves[id] ? 5 : id === 'dodge' ? 3 : id === 'guard' ? 4 : id === 'run' ? 6 : 8;
     a.blendF = 1; a.id = id; a.seq = seq;          // spear-anim: the first frame of a move already moves off the old pose
   } else if (a.blendF < a.blendN) a.blendF++;
   a.t = t; a.k = k; a.yaw = h.yaw; a.px = h.x; a.pz = h.z;
@@ -114,6 +118,7 @@ export function heroPose(h, out) {
   const a = h.anim, K = h.kit;
   if (a.id === 'run') K.runPose(a.t, a.k, out, a.lean);
   else if (a.id === 'dodge') K.rollPose(a.t, out);          // procedural dive roll (anims/locomotion.js)
+  else if (a.id === 'guard') guardPose(K, a.t, out);
   else sampleClip(K.clips[a.id] || K.clips.idle, a.t, out);
   // spear-anim: a move that borrows another move's clip (moves.js `anim`) gets feet baked for its own root motion
   if (a.mf) K.feet[a.mf](a.mt / K.moves[a.mf].frames, out);

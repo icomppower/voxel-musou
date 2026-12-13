@@ -121,6 +121,8 @@ export function createHud(root, game, camera) {
     e: q(el, '.bhp em'), p: q(el, '.bpo i'), a: null, lag: 1 }));
   const warnEl = $('.h-warn'), warns = [...root.querySelectorAll('.h-warn .w')].map((el) => ({ el, ub: q(el, '.ub'), b: q(el, 'b'), t: q(el, 'em'), s: q(el, 'small') }));
   const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
+  const parryEl = $('.h-parry');
+  $('.h-parry b').textContent = '格開'; $('.h-parry small').textContent = 'PARRIED';
 
   // ---- event-driven state (frames are sim frames), rebuilt on every 'scenario' (game.frame restarts at 0)
   const S = {};
@@ -130,7 +132,7 @@ export function createHud(root, game, camera) {
       lagHp: 1, lastF: 0, hurtF: -99, actF: 0, band: null, bandQ: [], dlg: null, waveF: -999, allyF: -999, tgt: -1, tgtF: -999, tgtKoF: -999,
       musouF: -999, musouEnd: -999, waves: [], introCut: 0, obj: null, zone: null, defLag: 1,
       hitF: {}, goneF: {},                                          // boss bars: last hit frame / frame he fell or broke off, per actor key
-      warnN: {}, warnSeq: {},                                        // warning banner: times each attack was announced this battle, the attack seq last counted
+      parryF: -999, warnN: {}, warnSeq: {},                                        // warning banner: times each attack was announced this battle, the attack seq last counted
     });
     text($('.h-map .seal'), MAP.name.zh);                             // the loaded map (main.js world.load before 'scenario')
     const { foe, ally } = game.army;                                  // armies: morale glyphs, bar colours (index.html vars)
@@ -143,7 +145,7 @@ export function createHud(root, game, camera) {
     // keys row from the kit: an aim mode (kit.moves.aim, 黃忠) puts hold-K aim first, before the charge
     $('.h-intro .keys').innerHTML = `<kbd>WASD</kbd> 移動 move · <kbd>J</kbd> 攻擊 attack · ${ch.kit.moves.aim
       ? '<kbd>K</kbd> 長按瞄準 hold to aim · 連擊中 蓄力 mid-combo charge' : '<kbd>K</kbd> 蓄力 charge'}<br>
-      <kbd>Space</kbd> 跳躍 jump · <kbd>L</kbd> 閃避 dodge · <kbd>I</kbd> 無雙 musou · <kbd>R</kbd> 鎖定 recenter · <kbd>H</kbd> 說明`;
+      <kbd>Space</kbd> 跳躍 jump · <kbd>L</kbd> 閃避 dodge · <kbd>U</kbd> 防禦 guard · <kbd>I</kbd> 無雙 musou · <kbd>R</kbd> 鎖定 recenter · <kbd>H</kbd> 說明`;
     paintPortrait($('.h-player canvas'), ch);
     for (const g of chainG) g.f = -99;
     for (const o of offs) o.lag = 1;
@@ -208,6 +210,7 @@ export function createHud(root, game, camera) {
     else if (e.role === 'ally') banner(`<em>${zh}</em> 參戰`, `${cap(en)} joins the battle`, 150, false, 1);
   });
   on('actor:hit', (e) => { S.hitF[e.key] = S.actF = game.frame; });
+  on('parry', (e) => { S.parryF = S.actF = game.frame; parryEl.style.setProperty('--tint', css(e.tint)); });
   on('actor:retreat', (e) => {
     const a = game.actors.get(e.key);
     S.goneF[e.key] = game.frame;
@@ -440,6 +443,10 @@ export function createHud(root, game, camera) {
         lines.length = 0;
         lines.push({ a: x.a, k: x.k, left: x.left, hint: true, pincer: [x, y] });
       }
+      // 「格開」 Parried: slams in over 4 sf, holds, gone by 50 sf
+      const pt = f - S.parryF;
+      set(parryEl, 'opacity', pt >= 0 && pt < 50 ? clamp01(Math.min(pt / 3, (50 - pt) / 14)).toFixed(2) : '0');
+      if (pt >= 0 && pt < 50) set(parryEl, 'transform', `translateX(-50%) scale(${(1 + 0.6 * Math.max(0, 1 - pt / 5)).toFixed(3)})`);
       set(warnEl, 'opacity', lines.length && !inMusou ? '1' : '0');
       warns.forEach((Wn, n) => {
         const l = lines[n];
