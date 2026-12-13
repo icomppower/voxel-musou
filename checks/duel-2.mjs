@@ -80,3 +80,38 @@ const out = globalThis.__duelOut;
   for (let f = 0; f < 3000; f++) { g.hero.iframes = 1e9; step(g, NO_INPUT()); }
   assert.equal(g.actors.tok.pincers, 0); B.off();
 }
+
+// ---- damage numbers: officers only (never grunts), merge within 6 sf on one target, white / gold (崩勢) / tint (counter)
+{
+  const { createDmgNums, DMGNUM } = await import('../src/ui/dmgnum.js');
+  const THREE = await import('three');
+  const mk = () => ({ style: {}, textContent: '' });
+  const el = { children: [], set innerHTML(v) { this.children = Array.from({ length: v.split('<i>').length - 1 }, mk); } };
+  const B = boot({ mode: 'story', ch: 'hulao', char: 'guanyu', seed: 2 }), g = B.game, h = g.hero, c = g.crowd;
+  const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 500); cam.position.set(h.x, 12, h.z - 14); cam.lookAt(h.x, 1, h.z); cam.updateMatrixWorld();
+  const D = createDmgNums(el, g, cam);
+  assert.equal(el.children.length, 24); assert.equal(DMGNUM.merge, 6);
+  // grunts: 600 sf of the hero swinging into the crowd → kills, no numbers
+  h.iframes = 1e9;
+  const k0 = h.kos;
+  for (let f = 0; f < 2400; f++) { h.iframes = 1e9; step(g, { mx: 0, my: f % 120 < 60 ? 1 : 0, held: {}, pressed: { attack: f % 14 === 0 } }); }
+  assert(h.kos > k0, 'the bot must have hit grunts'); assert.equal(D.live().length, 0, 'grunts never show a number');
+  // a boss: two hits 6 sf apart merge, a third 7 sf later is a new number; colours
+  const a = g.actors.spawn('b', { kit: 'lubu', role: 'boss', at: [h.x, h.z + 6], hp: 1e6 }); a.cd = 1e9; a.taunt = 0;
+  g.actors.hurt(a, 40, false, false); for (let i = 0; i < 6; i++) step(g, NO_INPUT()); g.actors.hurt(a, 25, false, false);
+  let L = D.live(); assert.equal(L.length, 1); assert.equal(L[0].total, 65, 'hits within 6 sf merge'); assert.equal(L[0].col, '#ffffff');
+  for (let i = 0; i < 7; i++) step(g, NO_INPUT()); g.actors.hurt(a, 10, false, false);
+  L = D.live(); assert.equal(L.length, 2, '7 sf later: a new number');
+  const drain = () => { for (let i = 0; i < 600 && D.live().length; i++) step(g, NO_INPUT()); assert.equal(D.live().length, 0); };
+  drain();
+  a.counterT = 20; g.actors.hurt(a, 100, false, false);
+  L = D.live(); assert.equal(L.length, 1); assert.equal(L[0].total, 130); assert.equal(L[0].col, `#${a.tint.toString(16)}`, 'the boss tint during a counter');
+  drain(); a.counterT = 0;
+  g.actors.hurt(a, a.poise, false, false); for (let i = 0; i < 20; i++) step(g, NO_INPUT()); g.actors.hurt(a, 100, false, false);
+  L = D.live(); assert.equal(L.at(-1).total, 150); assert.equal(L.at(-1).col, '#ffd75a', 'gold during 崩勢');
+  // the pool never grows; update() writes only to its own nodes
+  for (let i = 0; i < 400; i++) { g.actors.hurt(a, 5, false, false); step(g, NO_INPUT()); if (i % 3 === 0) step(g, NO_INPUT()); for (let j = 0; j < 7 * (i % 2); j++) step(g, NO_INPUT()); }
+  D.update(1280, 720); assert.equal(el.children.length, 24); assert(D.live().length <= 24);
+  out.dmgnum = { pool: el.children.length, merge: DMGNUM.merge, grunts: 0 };
+  B.off();
+}

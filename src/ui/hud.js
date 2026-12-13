@@ -16,6 +16,7 @@
 // Styles live in index.html (#hud ...). Sizes are rem, and 1rem = 1/72 of the viewport height (10 px at 720p).
 import { Vector3 } from 'three';
 import { on } from '../core/events.js';
+import { createDmgNums } from './dmgnum.js';
 import { ST } from '../crowd/crowd.js';
 import { ACTOR, strikeFrame } from '../actors/actors.js';
 import { HINTS, UNBLOCK } from '../actors/duel.js';
@@ -86,6 +87,7 @@ export function createHud(root, game, camera) {
     <div class="h-bosses">${'<div class="h-boss"><div class="nm"><b></b><i class="seal"></i><span></span><u class="brk">崩勢 ×1.5</u></div><div class="bar bhp"><em></em><i></i><s></s></div><div class="bar bpo"><i></i></div></div>'.repeat(2)}</div>
     <div class="h-warn">${'<div class="w"><i class="ub"></i><b></b><em></em><small></small></div>'.repeat(2)}</div>
     <div class="h-parry"><b></b><small></small></div>
+    <div class="h-dmg"></div>
     <div class="h-map"><div class="morale"><i></i><span></span><span></span></div><canvas width="200" height="200"></canvas><i class="seal">${MAP.name.zh}</i></div>
     <div class="h-offs">${'<div class="off"><i class="ld"></i><div class="mk">▼▼</div><div class="bd"><b></b><span></span><div class="bar"><em></em><i></i></div></div></div>'.repeat(nOff + nAct)}</div>
     <div class="h-chain"><div class="num"><b class="dig" data-t="0"><span>0</span></b><u></u><u></u><u></u></div><small><em>連擊</em>CHAIN</small></div>
@@ -126,7 +128,9 @@ export function createHud(root, game, camera) {
 
   // ---- event-driven state (frames are sim frames), rebuilt on every 'scenario' (game.frame restarts at 0)
   const S = {};
+  const dmgNums = createDmgNums($('.h-dmg'), game, camera);
   const reset = () => {
+    dmgNums.reset();
     Object.assign(S, {
       lastCombo: 0, shownChain: 0, chainF: -99, chainQ: [], ghostN: 0, shownKo: 0, koF: -99, mile: 0, mileQ: 0, mileF: -99, busyF: -99,
       lagHp: 1, lastF: 0, hurtF: -99, actF: 0, band: null, bandQ: [], dlg: null, waveF: -999, allyF: -999, tgt: -1, tgtF: -999, tgtKoF: -999,
@@ -232,6 +236,7 @@ export function createHud(root, game, camera) {
       const h = game.hero, f = game.frame, c = game.crowd, { foe, ally } = game.army;
       const W = root.clientWidth, H = root.clientHeight;
       const df = Math.max(0, f - S.lastF); S.lastF = f;
+      dmgNums.update(W, H);
       const inMusou = h.state === 'musou';
 
       // intro card (title + controls): first 3.5 s of a scenario; H toggles the controls back

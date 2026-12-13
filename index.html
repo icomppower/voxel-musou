@@ -228,6 +228,9 @@
   #hud .h-warn .w.ub em { color: #ff8a7a; }
   #hud .h-warn .w.last em { color: #ffe26a; transform: scale(1.18); }
   #hud .h-parry { left: 50%; top: 30%; transform: translateX(-50%); text-align: center; opacity: 0; pointer-events: none; }
+  #hud .h-dmg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #hud .h-dmg i { position: absolute; left: 0; top: 0; opacity: 0; font: 900 2.6rem/1 var(--sans); font-style: normal; letter-spacing: .02em;
+    text-shadow: 0 0 .3rem #000, 0 .15rem 0 #1a0d08, .12rem 0 0 #1a0d08, -.12rem 0 0 #1a0d08; will-change: transform, opacity; }
   #hud .h-parry b { display: block; font: 700 6rem/1 var(--brush); letter-spacing: .6rem; color: #fff6d8;
     -webkit-text-stroke: .25rem #2a1404; paint-order: stroke fill; text-shadow: 0 0 2rem var(--tint, #ffd24a); }
   #hud .h-parry small { font: 700 1.5rem/1.6 var(--sans); letter-spacing: .5em; color: #ffe9b0; }

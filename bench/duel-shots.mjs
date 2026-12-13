@@ -162,6 +162,23 @@ const SCENES = {
     assert(info.warnOn === '1' && info.warn.length === 1, 'one combined pincer banner');
     await page.close();
   },
+  // damage numbers: white, the boss tint in a counter, gold in 崩勢; ?nodmg hides them
+  dmg: async () => {
+    for (const [name, more] of [['dmg', ''], ['dmg-off', '&nodmg']]) {
+      const page = await open(free('lubu', more));
+      await page.evaluate(() => {
+        B.clear(); B.place('duo0', 4); B.cam(0, 0.45);
+        const g = window.__duel.game, a = g.actors.get('duo0');
+        g.actors.hurt(a, 42, false, false); B.steps(3); g.actors.hurt(a, 31, false, false); B.steps(12);
+        a.counterT = 30; g.actors.hurt(a, 60, false, false); B.steps(10); a.counterT = 0;
+        g.actors.hurt(a, a.poise, false, false); B.steps(8); g.actors.hurt(a, 80, false, false); B.steps(6);
+      });
+      const info = await shot(page, name);
+      if (more) assert(info.dmg.length === 0, '?nodmg hides the numbers');
+      else assert(info.dmg.includes('73') && info.dmg.includes('78') && info.dmg.length >= 3, `merged white 73, counter 78, gold in 崩勢 (${info.dmg})`);
+      await page.close();
+    }
+  },
 };
 const want = process.argv.slice(2);
 try {
