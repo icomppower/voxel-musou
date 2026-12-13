@@ -9,7 +9,7 @@
   {
    "key": "duo0",
    "hp": 3000,
-   "poise": 420,
+   "poise": 672,
    "state": "attack",
    "atk": {
     "id": "spokes",
@@ -30,6 +30,6 @@
    "rage": false
   }
  ],
- "parry": "",
+ "parry": "0",
  "dmg": []
 }

@@ -9,7 +9,7 @@
   {
    "key": "duo0",
    "hp": 3000,
-   "poise": 210,
+   "poise": 336,
    "state": "attack",
    "atk": {
     "id": "sweep",

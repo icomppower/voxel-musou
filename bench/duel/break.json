@@ -1,5 +1,5 @@
 {
- "frame": 390,
+ "frame": 391,
  "hero": {
   "hp": 342,
   "state": "idle",
@@ -8,7 +8,7 @@
  "bosses": [
   {
    "key": "duo0",
-   "hp": 2380,
+   "hp": 2178,
    "poise": 0,
    "state": "stagger",
    "atk": null
@@ -25,7 +25,10 @@
   }
  ],
  "parry": "0",
- "dmg": [],
+ "dmg": [
+  "672",
+  "150"
+ ],
  "state": "stagger",
  "mult": 1.5,
  "breakT": 120,

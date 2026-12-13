@@ -1,5 +1,5 @@
 {
- "frame": 383,
+ "frame": 382,
  "hero": {
   "hp": 310,
   "state": "idle",
@@ -9,7 +9,7 @@
   {
    "key": "duo0",
    "hp": 4200,
-   "poise": 358,
+   "poise": 512,
    "state": "attack",
    "atk": {
     "id": "sweep",
@@ -20,7 +20,7 @@
   {
    "key": "duo1",
    "hp": 4200,
-   "poise": 358,
+   "poise": 512,
    "state": "attack",
    "atk": {
     "id": "charge",

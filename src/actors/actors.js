@@ -233,7 +233,7 @@ export function createActors(game) {
       if (a.poise <= 0) { breakPoise(a); stagger = true; }
     }
     emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, broken, tint: a.tint });
-    if (off || fell) for (const b of A.list) if (b !== a && A.foe(b) && !b.enraged) { b.enraged = true; emit('actor:enrage', { key: b.key, name: b.name }); }   // his partner enrages at once
+    if (off || fell) for (const b of A.list) if (b !== a && A.foe(b) && b.mode === 'join' && a.mode === 'join' && !b.enraged) { b.enraged = true; emit('actor:enrage', { key: b.key, name: b.name }); }   // his partner enrages at once
     if (off) { a.hp = Math.max(1, a.hp); retreat(a, null, true); }
     else if (fell) { a.dead = true; a.atk = null; a.y = 0; set(a, 'down'); emit('actor:down', { key: a.key, x: a.x, z: a.z }); }
     return off || fell;
