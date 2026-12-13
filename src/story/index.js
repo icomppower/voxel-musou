@@ -182,7 +182,7 @@ export function createStory(game) {
     for (const l of b.say || []) say(l);
   }
 
-  st.reset = ({ mode = 'free', char = 'zhaoyun', ch } = {}) => {
+  st.reset = ({ mode = 'free', char = 'zhaoyun', ch, duo } = {}) => {
     C = mode === 'free' ? null : chapter(ch);
     Object.assign(S, { mode, char, ally: C?.CH.ally?.[char], t: 0, done: false, maxChain: 0,
       downT: -1, final: null, dmg: 0, beat: 0, beatT: 0, koBase: 0, off: {}, want: {}, dead: {}, q: [], sayUntil: 0, limit: Infinity, back: -Infinity,
@@ -195,6 +195,8 @@ export function createStory(game) {
     if (mode === 'story') for (const id in GATES) setGate(id, false);  // spawnPoint() opened them all; the script opens each
     st.morale = C ? 0.4 : undefined;
     if (!C) c.spawnArmy();
+    // free battle &duo=a,b (main.js): one or two boss actors ahead of the hero, side by side (officer duels)
+    if (!C) (duo || []).forEach((kit, n, l) => game.actors?.spawn(`duo${n}`, { kit, role: 'boss', at: [h.x + (l.length > 1 ? (n ? 6 : -6) : 0), h.z + 16] }));
     // allies: the chapter's van; free and a trial without one, a block behind the hero
     for (const v of C?.CH.van || [{ x: h.x, z: h.z - 9, n: 24, cols: 6 }]) c.spawnAllies(v);
     c.setAllies(true);

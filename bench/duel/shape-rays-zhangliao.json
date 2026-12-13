@@ -1,0 +1,35 @@
+{
+ "frame": 436,
+ "hero": {
+  "hp": 296,
+  "state": "idle",
+  "musou": 15.6
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 320,
+   "state": "attack",
+   "atk": {
+    "id": "six",
+    "t": 46,
+    "w": 54
+   }
+  }
+ ],
+ "warn": [
+  "不可擋 雁行六刃 0.1 UNBLOCKABLE · Six Wild-Goose Blades · 閃避或離開範圍 Dodge, or leave the area"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "張遼",
+   "tint": "#9fe8ee",
+   "broken": false,
+   "rage": true
+  }
+ ],
+ "parry": "",
+ "dmg": []
+}

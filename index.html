@@ -200,7 +200,37 @@
   /* actors lane: boss bar (top, left of the minimap: clear of the objective line): brush name + red seal + romanisation, a
      long red HP bar with the white lag chunk, the gold poise bar under it; pulses red while he is enraged (--p from JS).
      Friendly hero-model officers' floating tags: a jade name, no ▼▼ / HP; the one in the boss bar: ▼▼ only */
-  #hud .h-boss { right: calc(2.4% + 24.5rem); top: 1.4rem; width: 38rem; opacity: 0; transition: opacity .3s; }
+  #hud .h-bosses { right: calc(2.4% + 24.5rem); top: 1.4rem; display: flex; gap: 1.6rem; opacity: 0; transition: opacity .3s; }
+  #hud .h-boss { position: relative; width: 38rem; --tint: #f2b24a; }
+  #hud .h-bosses.two .h-boss { width: 30rem; }
+  #hud .h-bosses.two .h-boss b { font-size: 2.8rem; }
+  #hud .h-boss .nm { border-left: .45rem solid var(--tint); padding-left: .7rem; }
+  #hud .h-boss .bhp { box-shadow: 0 .25rem 0 -.05rem var(--tint); }
+  #hud .h-boss .bhp s { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--brk, 0)); opacity: 0;
+    background: linear-gradient(90deg, rgba(255,236,170,.0), rgba(255,236,170,.75)); mix-blend-mode: screen; }
+  #hud .h-boss.broken .bhp s { opacity: 1; }
+  #hud .h-boss .brk { display: none; margin-left: .9rem; padding: .2rem .6rem; font: 700 1.5rem/1 var(--brush); letter-spacing: .1rem; text-decoration: none;
+    color: #2a1404; background: linear-gradient(#fff2c0, #f0b840); vertical-align: .7rem; }
+  #hud .h-boss.broken .brk { display: inline-block; }
+  /* officer duels: the warning banner (top centre, under the boss bars) — a line per attack winding up, in the boss's tint */
+  #hud .h-warn { left: 50%; top: 18.6rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .5rem;
+    opacity: 0; transition: opacity .12s; pointer-events: none; }
+  #hud .h-warn .w { --tint: #f2b24a; display: flex; align-items: baseline; gap: 1rem; padding: .5rem 1.6rem .55rem; white-space: nowrap;
+    background: linear-gradient(90deg, rgba(10,6,4,0), rgba(10,6,4,.78) 12%, rgba(10,6,4,.78) 88%, rgba(10,6,4,0));
+    border-top: .15rem solid var(--tint); border-bottom: .15rem solid var(--tint); }
+  #hud .h-warn .w b { font: 700 2.6rem/1 var(--brush); letter-spacing: .25rem; color: var(--tint); text-shadow: 0 0 .1rem #000, .15rem .2rem 0 rgba(0,0,0,.7); }
+  #hud .h-warn .w em { font: 700 2.4rem/1 var(--sans); font-style: normal; font-variant-numeric: tabular-nums; color: #fff; min-width: 3.6rem; text-align: right; }
+  #hud .h-warn .w em::after { content: 's'; font-size: 1.2rem; margin-left: .15rem; opacity: .8; }
+  #hud .h-warn .w small { font: 600 1.15rem/1 var(--sans); letter-spacing: .08em; color: #f4ead8; opacity: .92; }
+  #hud .h-warn .w .ub { display: none; font: 700 1.6rem/1 var(--brush); font-style: normal; color: #fff; background: #d0140c; padding: .25rem .6rem; letter-spacing: .15rem; }
+  #hud .h-warn .w .ub:not(:empty) { display: inline-block; }
+  #hud .h-warn .w.ub { border-color: #ff2a1c; }
+  #hud .h-warn .w.ub em { color: #ff8a7a; }
+  #hud .h-warn .w.last em { color: #ffe26a; transform: scale(1.18); }
+  #hud .h-parry { left: 50%; top: 30%; transform: translateX(-50%); text-align: center; opacity: 0; pointer-events: none; }
+  #hud .h-parry b { display: block; font: 700 6rem/1 var(--brush); letter-spacing: .6rem; color: #fff6d8;
+    -webkit-text-stroke: .25rem #2a1404; paint-order: stroke fill; text-shadow: 0 0 2rem var(--tint, #ffd24a); }
+  #hud .h-parry small { font: 700 1.5rem/1.6 var(--sans); letter-spacing: .5em; color: #ffe9b0; }
   #hud .h-boss b { font: 700 3.4rem/1 var(--brush); letter-spacing: .3rem; color: #ffe3b0;
     text-shadow: 0 0 .1rem #000, .2rem .3rem 0 rgba(0,0,0,.55), 0 0 1.4rem rgba(200,40,20,.45); }
   #hud .h-boss .seal { font-size: 1.4rem; margin: 0 .7rem; vertical-align: .4rem; padding: .25rem .2rem; }
@@ -209,7 +239,7 @@
   #hud .h-boss .bhp i { background: linear-gradient(#ff9a7a 0 18%, #d0301c 42%, #6e140c); }
   #hud .h-boss .bhp em { background: #ffcf8a; }
   #hud .h-boss .bpo { height: .45rem; margin: .35rem 1.2rem 0 .5rem; }
-  #hud .h-boss .bpo i { background: linear-gradient(#fff4c8, #e0a640); }
+  #hud .h-boss .bpo i { background: linear-gradient(#fff, var(--tint)); }
   #hud .h-boss.rage .bhp i { filter: brightness(calc(1 + .7 * var(--p, .5))) saturate(1.3); }
   #hud .h-boss.rage b { color: #ffb49a; }
   #hud .off.ally .mk, #hud .off.ally .bar, #hud .off.boss .bd, #hud .off.boss .ld { display: none; }
@@ -224,7 +254,7 @@
   #hud .off span { bottom: 1.3rem; font: 700 1.3rem/1 var(--sans); letter-spacing: .24em; color: #f6e6d2; }
   #hud .off .bar { bottom: .2rem; left: -10.5rem; width: 21rem; height: .8rem; clip-path: polygon(0 0, 100% 0, calc(100% - .5rem) 100%, 0 100%); }
   #hud .off .bar i { background: linear-gradient(#ffb49a 0 20%, #e0442e 35%, #8e1c10); }
-  #hud .off .mk { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; font: 700 1.6rem/1 var(--sans); color: #ff4a2e;
+  #hud .off .mk { position: absolute; left: 0; bottom: 0; transform-origin: 50% 100%; font: 700 1.6rem/1 var(--sans); color: var(--tint, #ff4a2e);
     letter-spacing: -.2rem; white-space: nowrap; text-shadow: 0 0 .2rem #000, 0 .1rem .2rem rgba(0,0,0,.8); }
   #hud .off .ld { position: absolute; left: -.07rem; bottom: 0; width: .14rem; height: 1px; transform-origin: 50% 100%;
     background: rgba(255,217,168,.75); box-shadow: 0 0 .15rem rgba(0,0,0,.8); }

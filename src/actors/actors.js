@@ -41,8 +41,11 @@
 //   (state 'gone'); another order calls him back until then.
 // States: idle | move | attack | stagger | down | retreat | gone.
 //
-// attacks[] = { id, clip, t0, t1, f, win, windup, active, recover (frames), dmg, shape: 'circle' | 'lane' | 'leap', r | w + len,
-//   every, lunge, h, range: [min, max] (hero distance it is picked at), weight }
+// attacks[] = { id, clip, t0, t1, f, win, windup, active, recover (frames), dmg, shape: 'circle' | 'lane' | 'leap' | 'rays' | 'ring',
+//   r | w + len | n + w + len | r0 + r1, every, lunge, h, range: [min, max] (hero distance it is picked at), weight,
+//   name {zh, en}, hint {zh, en} (the HUD warning banner), unblockable (guard and parry fail: red edge, 「不可擋」) }
+//   · rays: n spokes w wide and len long round where he stands, the first along his facing (the gaps are safe) ·
+//     ring: the band between r0 and r1 round him (hugging him is safe). Both hit like a circle (every `every` frames).
 //   · circle: r round where he stands · lane: w × len ahead of where he stood, swept by a lunge of `lunge` m over the active
 //     phase (the reach grows with it) · leap: onto where the hero stood (≤ len m off), an `h` m hop over the active phase, r
 //     round the landing. circle / lane hit every `every` frames of the active phase (its first frame included), a leap once
@@ -99,11 +102,31 @@ function prepAttacks(kit, list) {
       A.m = m; A.map = [(d.t0 ?? 0) * F, fa, fb, d.t1 != null ? d.t1 * F : Math.min(F, fb + d.recover)];
     } else if (!kit.clips[d.clip]) console.warn(`actors: attack '${d.id}' has no clip '${d.clip}' in its kit`);
     const leap = d.shape === 'leap';
-    A.spec = { shape: d.shape === 'lane' ? 'line' : 'circle', range: d.r || 0, len: d.len || 0, width: d.w || 0, dmg: d.dmg,
+    A.spec = { shape: d.shape === 'lane' || d.shape === 'rays' ? 'line' : 'circle', range: d.r || d.r1 || 0, len: d.len || 0, width: d.w || 0, dmg: d.dmg,
       kb: leap ? 'launch' : 'blow', force: leap ? 4 : 10, lift: leap ? 9 : 5, heavy: true };
     return A;
   });
 }
+/** Is the point (x, z) inside attack D's hitbox cast from (ox, oz) facing yaw? reach: a lane's length right now (it grows
+ *  with the lunge). The warning decal (actors/view.js) draws exactly this test. */
+export function inAttack(D, ox, oz, yaw, x, z, reach = D.len) {
+  const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz;
+  if (D.shape === 'ring') return d2 >= D.r0 * D.r0 && d2 <= D.r1 * D.r1;
+  if (D.shape === 'lane' || D.shape === 'rays') {
+    const n = D.shape === 'rays' ? D.n : 1;
+    for (let i = 0; i < n; i++) {
+      const a = yaw + i * 2 * Math.PI / n, sn = Math.sin(a), cs = Math.cos(a), lz = dx * sn + dz * cs, lx = dx * cs - dz * sn;
+      if (lz >= 0 && lz <= reach && Math.abs(lx) <= D.w / 2) return true;
+    }
+    return false;
+  }
+  return d2 <= D.r * D.r;
+}
+/** Sim frames from attack k's start to its first active frame (a leap: its landing) — the blow the warning counts down to. */
+export const strikeFrame = (k) => (k.A.shape === 'leap' ? k.w + k.a : k.w + 1);
+/** Default boss tint (kit.tint / def.tint override it): the decal, banner, bar accent and floating tag. */
+export const TINT = 0xf2b24a;
+
 /** Move frame of attack frame t: wind-up → [m0, fa], active → [fa, fb], recovery → [fb, m1]. */
 function moveFrame([m0, fa, fb, m1], k, t) {
   const E = k.w + k.a;
@@ -133,6 +156,18 @@ export function createActors(game) {
     return best;
   };
 
+  /** Render-side read: is (x, z) inside a boss warning that is winding up or striking right now? (vfx.js dims the hit
+   *  sparks / debris there so the decal stays readable.) */
+  A.inWarning = (x, z) => {
+    for (const a of A.list) {
+      const k = a.atk;
+      if (!k || !a.isFoe || k.t > k.w + k.a) continue;
+      const leap = k.A.shape === 'leap';
+      if (inAttack(k.A, leap ? k.tx : k.x, leap ? k.tz : k.z, k.yaw, x, z)) return true;
+    }
+    return false;
+  };
+
   A.spawn = (key, d = {}) => {
     const old = byKey.get(key);
     if (old) A.list.splice(A.list.indexOf(old), 1);
@@ -142,7 +177,7 @@ export function createActors(game) {
     const hp = Math.round((d.hp ?? (foe ? ACTOR.hp : ACTOR.allyHp)) * (foe ? game.diff.officerHp : 1)), poise = d.poise ?? kit.bossPoise ?? ACTOR.poise;   // (kit.bossPoise: the kit's boss profile)
     const a = {
       id: ++ids, key, role, isFoe: foe, kit, char: ch, intro: d.intro || null,
-      name: d.name || (ch ? ch.name : { zh: '敵將', en: 'OFFICER' }), seal: d.seal ?? (ch ? ch.seal : '將'),
+      name: d.name || (ch ? ch.name : { zh: '敵將', en: 'OFFICER' }), seal: d.seal ?? (ch ? ch.seal : '將'), tint: d.tint ?? kit.tint ?? TINT,
       scale: d.scale ?? (foe ? 1.15 : 1), x, z, y: 0, yaw: d.yaw ?? Math.atan2(h.x - x, h.z - z),
       hp, hpMax: hp, poise, poiseMax: poise, retreatAt: d.retreatAt || 0, invuln: d.invuln ?? !foe, dead: false,
       state: 'idle', stT: 0, mode: foe ? 'join' : 'follow', hx: x, hz: z, rx: x, rz: z, far: false,
@@ -220,18 +255,26 @@ export function createActors(game) {
     }
     a.atk = k; set(a, 'attack');
   }
+  /** Checks / bench: boss `key` starts attack `id` now, facing the hero (false if he has no such attack). */
+  A.force = (key, id) => {
+    const a = byKey.get(key), D = a?.attacks?.find((d) => d.id === id);
+    if (!D || a.dead) return false;
+    a.taunt = 0; a.cd = 0; a.pause = 0; start(a, D);
+    return true;
+  };
   /** One hit tick of the attack in progress: the hero (a point test against exactly the decal's shape), then the Shu
    *  soldiers in it. first: the attack's opening tick (actor:strike, the effects' cue). */
   function blow(a, k, first) {
     const D = k.A, h = game.hero, lane = D.shape === 'lane';
     const ox = D.shape === 'leap' ? k.tx : k.x, oz = D.shape === 'leap' ? k.tz : k.z, sn = Math.sin(k.yaw), cs = Math.cos(k.yaw);
-    const reach = lane ? Math.min(D.len, (a.x - k.x) * sn + (a.z - k.z) * cs + D.len - (D.lunge || 0)) : 0;
-    if (first) emit('actor:strike', { key: a.key, kind: D.shape, x: ox, z: oz, yaw: k.yaw, r: D.r || 0, len: D.len || 0, w: D.w || 0 });
-    const dx = h.x - ox, dz = h.z - oz, lz = dx * sn + dz * cs, lx = dx * cs - dz * sn;
-    const inside = lane ? lz >= 0 && lz <= reach && Math.abs(lx) <= D.w / 2 : dx * dx + dz * dz <= D.r * D.r;
+    const reach = lane ? Math.min(D.len, (a.x - k.x) * sn + (a.z - k.z) * cs + D.len - (D.lunge || 0)) : D.len;
+    if (first) emit('actor:strike', { key: a.key, kind: D.shape === 'ring' ? 'circle' : D.shape === 'rays' ? 'lane' : D.shape, x: ox, z: oz, yaw: k.yaw,
+      r: D.r || D.r1 || 0, len: D.len || 0, w: D.w || 0, n: D.shape === 'rays' ? D.n : 1 });
+    const inside = inAttack(D, ox, oz, k.yaw, h.x, h.z, reach);
     if (inside && h.y < 1.2) h.hurt(Math.round(D.dmg * game.diff.dmg), lane ? a.x : ox, lane ? a.z : oz, true, ACTOR.heroIF);
     if (lane) D.spec.len = reach;
-    game.combat.npcStrike(D.spec, ox, oz, k.yaw, k.key, true);
+    if (D.shape === 'rays') for (let i = 0; i < D.n; i++) game.combat.npcStrike(D.spec, ox, oz, k.yaw + i * 2 * Math.PI / D.n, k.key, true);
+    else game.combat.npcStrike(D.spec, ox, oz, k.yaw, k.key, true);
   }
   function attack(a) {
     const k = a.atk, D = k.A, t = ++k.t, E = k.w + k.a;

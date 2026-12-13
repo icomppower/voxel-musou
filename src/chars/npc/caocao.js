@@ -10,6 +10,8 @@
 // skirt panels, gold greaves, black boots with gold trim. Chains: a long black cape lined crimson with a gold hem, the robe's front and side panels, the goatee point, the
 // cap ribbons and the red tassel of the sword. Weapon: 倚天劍 — a long straight jian, the blade bright steel with a
 // raised ridge and a gilt inscription near the root, a gold cloud guard, a crimson cord grip, a gold pommel.
+import { attacks as SWORD } from './sword.js';
+import { named } from '../../actors/duel.js';
 import { vox, B, P, md, mirX, lamellar } from '../../hero/model.js';
 import { hash01 } from '../../core/rng.js';
 import { FV, glove, bracer, boot, symH } from '../parts.js';
@@ -209,4 +211,15 @@ export const DEF = {
     ...[0, 1, 2].map((k) => ({ joint: 'weapon', anchor: [(k - 1) * 0.006, 0, -0.14], rest: [(k - 1) * 0.2, -1, -0.2], n: 3, len: 0.05, stiff: 0.05, drag: 0.12,
       wind: 0.8, cone: 140, sway: 0.15, face: [1, 0, 0], seg: strand })),
   ],
+};
+
+// Boss profile (kit.js `boss`): the duel tint, the weapon class's attacks under his own names, his own extra attack.
+export const BOSS = {
+  tint: 0x9460ff,                                  // violet
+  attacks: named(SWORD.map((a) => (a.id === 'wave' ? { ...a, windup: 54, unblockable: true } : a)),   // the sword wind: his longest tell, unblockable
+    { slash: ['倚天連斬', 'Heaven-Leaning Cuts'], whirl: ['迴風劍舞', 'Whirling Blade'], leap: ['躍陣穿心', 'Leaping Thrust'], wave: ['劍氣破空', 'Sword Wind'] }, [
+    // the tyrant's ring: a band of sword light round him — hugging him is safe
+    { id: 'ring', clip: 'whirl', windup: 34, active: 16, recover: 28, every: 8, dmg: 34, shape: 'ring', r0: 2.1, r1: 6.5, range: [2.5, 7], weight: 2,
+      name: { zh: '霸者之環', en: "Tyrant's Ring" } },
+  ]),
 };

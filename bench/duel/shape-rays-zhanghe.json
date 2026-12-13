@@ -1,0 +1,35 @@
+{
+ "frame": 434,
+ "hero": {
+  "hp": 296,
+  "state": "idle",
+  "musou": 15.6
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 320,
+   "state": "attack",
+   "atk": {
+    "id": "cross",
+    "t": 44,
+    "w": 52
+   }
+  }
+ ],
+ "warn": [
+  "不可擋 十字連營 0.1 UNBLOCKABLE · Crossed Lines · 閃避或離開範圍 Dodge, or leave the area"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "張郃",
+   "tint": "#e3a8ff",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "",
+ "dmg": []
+}

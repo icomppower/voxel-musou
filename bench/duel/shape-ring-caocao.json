@@ -1,0 +1,35 @@
+{
+ "frame": 417,
+ "hero": {
+  "hp": 314,
+  "state": "idle",
+  "musou": 12.9
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 320,
+   "state": "attack",
+   "atk": {
+    "id": "ring",
+    "t": 26,
+    "w": 34
+   }
+  }
+ ],
+ "warn": [
+  "霸者之環 0.1 Tyrant's Ring · 貼身即安 Stay close: inside is safe"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "曹操",
+   "tint": "#9460ff",
+   "broken": false,
+   "rage": true
+  }
+ ],
+ "parry": "",
+ "dmg": []
+}

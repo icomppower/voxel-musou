@@ -16,27 +16,49 @@ import { ACTOR } from './actors.js';
 const DECAL_VS = /* glsl */`
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-// uKind 0 = disc (uv centre = its centre), 1 = lane (uv.y along it, 0 at his feet); uSize = its size in metres (voxel
-// steps of ≈ 0.3 m); uU = wind-up share filled; uHot = strike flare; uA = overall fade
+// uKind 0 = disc, 1 = lane (uv.y along it, 0 at his feet), 2 = rays (uN spokes uW wide, the first along +y), 3 = ring
+// (inner radius uR0); uSize = the quad's size in metres (fill cells of ≈ 0.3 m); uU = wind-up share (the fill front,
+// and the wash 35 % → 70 % alpha); uLast = 0 → 1 over the last 12 sf (pulse); uHot = strike flare; uA = overall fade;
+// uColor = the boss's tint; uEdge = the 2 px edge (white; red on an unblockable, which also hatches the fill).
 const DECAL_FS = /* glsl */`
-  uniform float uKind, uU, uHot, uA, uT; uniform vec2 uSize; uniform vec3 uColor;
+  uniform float uKind, uU, uHot, uA, uT, uN, uW, uR0, uLast, uRed; uniform vec2 uSize; uniform vec3 uColor, uEdge;
   varying vec2 vUv;
-  void main() {
-    vec2 q = (floor((vUv - 0.5) * uSize / 0.3) + 0.5) * 0.3 / uSize;   // voxel-stepped: 0.3 m cells
-    float edge, fill;
-    if (uKind < 0.5) {
-      float d = length(q) * 2.0;
-      if (length(vUv - 0.5) * 2.0 > 1.0) discard;
-      edge = step(1.0 - 0.6 / uSize.x, d);
-      fill = step(d, uU) * (0.22 + 0.5 * step(uU - 0.9 / uSize.x, d));
-    } else {
-      float y = q.y + 0.5;
-      edge = max(step(0.5 - 0.3 / uSize.x, abs(q.x)), step(1.0 - 0.3 / uSize.y, y));
-      fill = step(y, uU) * (0.22 + 0.5 * step(uU - 0.6 / uSize.y, y));
+  // signed distance (m, < 0 inside) to the hitbox, and the fill-front coordinate 0 → 1 away from him
+  vec2 shape(vec2 p) {
+    float R = uSize.x * 0.5;
+    if (uKind < 0.5) { float l = length(p); return vec2(l - R, l / R); }
+    if (uKind < 1.5) { return vec2(max(abs(p.x) - uSize.x * 0.5, max(-p.y, p.y - uSize.y)), p.y / uSize.y); }
+    if (uKind < 2.5) {
+      float d = 1e3, st = 6.2831853 / uN;
+      for (int i = 0; i < 12; i++) {
+        if (float(i) >= uN) break;
+        float a = float(i) * st, sn = sin(a), cs = cos(a);
+        vec2 q = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+        d = min(d, max(abs(q.x) - uW * 0.5, max(-q.y, q.y - R)));
+      }
+      return vec2(d, length(p) / R);
     }
-    float pulse = 0.65 + 0.35 * sin(uT * 18.0);
-    float a = max(edge * pulse * 0.9, fill) + uHot;
-    gl_FragColor = vec4(mix(uColor, vec3(3.0, 2.4, 1.8), uHot) * a * uA, 1.0);
+    float l = length(p);
+    return vec2(max(uR0 - l, l - R), (l - uR0) / (R - uR0));
+  }
+  void main() {
+    vec2 uv = uKind > 0.5 && uKind < 1.5 ? vec2(vUv.x - 0.5, vUv.y) : vUv - 0.5;
+    vec2 p = uv * uSize;
+    vec2 s = shape(p);
+    vec2 sq = shape((floor(p / 0.3) + 0.5) * 0.3);            // voxel-stepped fill: 0.3 m cells
+    float px = max(fwidth(s.x), 1e-4);
+    float edge = 1.0 - smoothstep(2.0 + uLast, 3.0 + uLast, abs(s.x) / px);   // 2 px edge (3 while it pulses)
+    float inside = step(sq.x, 0.0) * step(s.x, 0.0);
+    float front = step(sq.y, uU);
+    float pulse = 1.0 + uLast * 0.35 * sin(uT * 42.0);
+    float wash = mix(0.35, 0.70, uU) * (0.62 + 0.38 * front) * pulse;
+    float hatch = uRed * step(0.5, fract((p.x + p.y) / 1.2 - uT * 0.6)) * 0.35;
+    vec3 col = mix(uColor, vec3(1.0, 0.12, 0.08), hatch);
+    float a = inside * min(1.0, wash + hatch * 0.4);
+    col = mix(col, uEdge, edge); a = max(a, edge * 0.95);
+    col = mix(col, vec3(3.0, 2.4, 1.8), uHot); a = max(a * (1.0 - uHot * 0.3), inside * uHot);
+    if (a * uA < 0.01) discard;
+    gl_FragColor = vec4(col, a * uA);
   }`;
 
 export function createActorsView(scene, game, compile) {
@@ -81,6 +103,7 @@ export function createActorsView(scene, game, compile) {
     v.sec.update(dt);
   }
 
+  const tintOf = (hex, out) => out.setHex(hex).multiplyScalar(0.85);
   // ---- telegraph decals: a pool of draped grids, one per attack in progress (keyed by actor id + attack seq)
   const G = 24, decals = [];
   for (let i = 0; i < 6; i++) {
@@ -88,16 +111,18 @@ export function createActorsView(scene, game, compile) {
     g.attributes.position.setUsage(THREE.DynamicDrawUsage);
     g.setDrawRange(0, 0);                                      // idle: drawn as nothing (but in the scene: warm-up compiles it)
     const mat = new THREE.ShaderMaterial({ vertexShader: DECAL_VS, fragmentShader: DECAL_FS, transparent: true, depthWrite: false,
-      blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      blending: THREE.NormalBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       uniforms: { uKind: { value: 0 }, uU: { value: 0 }, uHot: { value: 0 }, uA: { value: 0 }, uT: { value: 0 }, uSize: { value: new THREE.Vector2(1, 1) },
-        uColor: { value: new THREE.Color(2.2, 0.32, 0.1) } } });
+        uN: { value: 6 }, uW: { value: 1 }, uR0: { value: 0 }, uLast: { value: 0 }, uRed: { value: 0 },
+        uColor: { value: new THREE.Color(1, 0.7, 0.3) }, uEdge: { value: new THREE.Color(1, 1, 1) } } });
     const m = new THREE.Mesh(g, mat);
     m.frustumCulled = false; m.renderOrder = -1;
     m.userData = { base: Float32Array.from(g.attributes.position.array), owner: null, seq: -1, fade: 0 };
     group.add(m); decals.push(m);
   }
-  /** Drape decal m: a disc (r) at (x, z), or a lane (w × len) from (x, z) along yaw; vertices follow the ground. */
-  function drape(m, lane, x, z, yaw, sx, sz) {
+  /** Drape decal m: a centred quad (disc / rays / ring) at (x, z), or a lane (w × len) from (x, z) along yaw; vertices follow the ground. */
+  function drape(m, kind, x, z, yaw, sx, sz) {
+    const lane = kind === 1;
     const p = m.geometry.attributes.position, b = m.userData.base, gy = ground(x, z), sn = Math.sin(yaw), cs = Math.cos(yaw);
     for (let i = 0; i < p.count; i++) {
       const lx = b[i * 3] * sx, lz = (b[i * 3 + 2] + (lane ? 0.5 : 0)) * sz;   // lane: from his feet forward
@@ -108,7 +133,7 @@ export function createActorsView(scene, game, compile) {
     m.position.set(x, gy, z);
     m.geometry.setDrawRange(0, Infinity);
     const u = m.material.uniforms;
-    u.uKind.value = lane ? 1 : 0; u.uSize.value.set(sx, sz); u.uHot.value = 0; u.uU.value = 0;
+    u.uKind.value = kind; u.uSize.value.set(sx, sz); u.uHot.value = 0; u.uU.value = 0; u.uLast.value = 0;
   }
   // the lane's uv.y runs 0 → 1 away from him: the rotated plane's local −z (uv.y = 1) points along −lz, so flip it
   for (const m of decals) {
@@ -122,8 +147,12 @@ export function createActorsView(scene, game, compile) {
       let m = decals.find((d) => d.userData.owner === a && d.userData.seq === k.seq);
       if (!m) {
         m = decals.find((d) => !d.userData.owner) || decals.reduce((o, d) => (d.userData.fade < o.userData.fade ? d : o));
-        const D = k.A, lane = D.shape === 'lane', leap = D.shape === 'leap';
-        drape(m, lane, leap ? k.tx : k.x, leap ? k.tz : k.z, k.yaw, lane ? D.w : D.r * 2, lane ? D.len : D.r * 2);
+        const D = k.A, lane = D.shape === 'lane', leap = D.shape === 'leap', kind = lane ? 1 : D.shape === 'rays' ? 2 : D.shape === 'ring' ? 3 : 0;
+        const R = D.shape === 'rays' ? D.len : D.shape === 'ring' ? D.r1 : D.r, u = m.material.uniforms;
+        drape(m, kind, leap ? k.tx : k.x, leap ? k.tz : k.z, k.yaw, lane ? D.w : R * 2, lane ? D.len : R * 2);
+        u.uN.value = D.n || 1; u.uW.value = D.w || 1; u.uR0.value = D.r0 || 0; u.uRed.value = D.unblockable ? 1 : 0;
+        // tint, lifted a little toward white so a dark tint still reads on the ground; the edge white, or red when unblockable
+        tintOf(a.tint, u.uColor.value); u.uEdge.value.setRGB(...(D.unblockable ? [1.2, 0.05, 0.03] : [1.15, 1.15, 1.15]));
         Object.assign(m.userData, { owner: a, seq: k.seq, fade: 1 });
       }
     }
@@ -135,6 +164,7 @@ export function createActorsView(scene, game, compile) {
       if (k) {                                                   // wind-up fill → strike flare (a leap strikes on landing)
         const leap = k.A.shape === 'leap', strike = leap ? k.w + k.a : k.w;
         u.uU.value = Math.min(1, k.t / strike);
+        u.uLast.value = k.t < strike ? Math.max(0, Math.min(1, 1 - (strike - k.t) / 12)) : 0;
         u.uHot.value = k.t >= strike ? Math.max(0, 1 - (k.t - strike) / 10) * 0.8 : 0;
         o.fade = k.t < strike + (leap ? 0 : k.a) ? 1 : Math.max(0, 1 - (k.t - strike - (leap ? 0 : k.a)) / 12);
       } else o.fade = Math.max(0, o.fade - dt * 4);             // cancelled (stagger) or over: fades out

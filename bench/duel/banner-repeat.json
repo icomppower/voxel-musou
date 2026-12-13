@@ -1,0 +1,35 @@
+{
+ "frame": 676,
+ "hero": {
+  "hp": 342,
+  "state": "idle",
+  "musou": 8.7
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 420,
+   "state": "attack",
+   "atk": {
+    "id": "sweep",
+    "t": 12,
+    "w": 34
+   }
+  }
+ ],
+ "warn": [
+  "旋戟掃陣 0.4 Halberd Whirl · 退出圈外 Back out of the circle"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "",
+ "dmg": []
+}

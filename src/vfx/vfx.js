@@ -767,7 +767,11 @@ export function createVfx(scene, game, world) {
   const SN = stars.n, St = { x: new Float32Array(SN), y: new Float32Array(SN), z: new Float32Array(SN), size: new Float32Array(SN),
     t: new Float32Array(SN), dur: new Float32Array(SN), on: new Uint8Array(SN) };
   stars.next = 1;
+  // officer duels: contact sparks / debris inside a live boss warning draw at 40 % (dimK, set by the hit / ko handlers),
+  // so the decal under the fight stays readable
+  let dimK = 1;
   const star = (x, y, z, size, dur, rgb, slot = -1, burst = 0) => {
+    if (dimK < 1) rgb = [rgb[0] * dimK, rgb[1] * dimK, rgb[2] * dimK];
     const i = slot >= 0 ? slot : stars.next;
     if (slot < 0) stars.next = stars.next + 1 >= SN ? 1 : stars.next + 1;
     St.x[i] = x; St.y[i] = y; St.z[i] = z; St.size[i] = size; St.t[i] = now(); St.dur[i] = dur; St.on[i] = 1;
@@ -842,7 +846,7 @@ export function createVfx(scene, game, world) {
       const a = vrng.range(0, 6.283), up = vrng.range(-0.35, 1);
       const s = spd * vrng.range(0.55, 1), c = pal[vrng.int(0, pal.length - 1)];
       pool.spawn(x, y, z, (Math.cos(a) * 0.8 + dx * 0.7) * s, up * s * 0.75 + 1, (Math.sin(a) * 0.8 + dz * 0.7) * s,
-        vrng.range(0.11, 0.2), size * vrng.range(0.8, 1.2), 0, c[0], c[1], c[2], len);
+        vrng.range(0.11, 0.2), size * vrng.range(0.8, 1.2), 0, c[0] * dimK, c[1] * dimK, c[2] * dimK, len);
     }
   };
   // dust = clusters of small warm voxels (2 per requested puff, 0.6× size) so it reads as a billow, not as boxes
@@ -867,6 +871,7 @@ export function createVfx(scene, game, world) {
   // so KO debris bursts around soldiers instead of over the gameplay camera
   const chunks = (x, y, z, n, dx, dz, spd, pal, smin, smax, up, life) => {
     const cx = camPos.x - x, cz = camPos.z - z, cl = Math.hypot(cx, cz) || 1, ux = cx / cl, uz = cz / cl;
+    if (dimK < 1) n = Math.ceil(n * dimK);                     // (opaque clumps: 40 % of them)
     for (let i = 0; i < n; i++) {
       const c = pal[vrng.int(0, pal.length - 1)], a = vrng.range(0, 6.283), s = spd * vrng.range(0.3, 1);
       let vx = (Math.cos(a) * 0.6 + dx) * s, vz = (Math.sin(a) * 0.6 + dz) * s;
@@ -950,6 +955,7 @@ export function createVfx(scene, game, world) {
   on('hit', (e) => {
     if (game.frame !== hitFrame) { hitFrame = game.frame; hitN = 0; }
     hitN++;
+    dimK = game.actors.inWarning(e.x, e.z) ? 0.4 : 1;
     const cool = e.heavy || e.move === 'musou', K = kp();       // "cool" = the kit's heavy palette (ice / fire)
     const pal = cool ? K.needle : NEEDLE_WARM;
     // musou part r2: the Musou lands ~100 hits in 0.4 s; at the normal budget their sparks + stars bloomed into a white
@@ -985,10 +991,12 @@ export function createVfx(scene, game, world) {
       if (hitN === 1 && (e.heavy || e.killed)) lightFlash(x, y, z, cool ? K.light : [1, 0.62, 0.3], (e.heavy ? 40 : 18) * near * near, e.heavy ? 0.22 : 0.14);
     }
     if (vrng.chance(mh ? 0.08 : e.heavy ? 0.7 : 0.35)) chunks(e.x, e.y - 0.2, e.z, 1, e.dx, e.dz, 3, e.officer ? OFFICER : SOLDIER, 0.07, 0.14, [2, 5], [1, 1.6]);
+    dimK = 1;
   });
   // KO: the soldier visibly breaks apart — chunky voxel debris in his own colours plus helmet / torso / shield blocks
   on('ko', (e) => {
     const pal = e.officer ? OFFICER : SOLDIER;
+    dimK = game.actors.inWarning(e.x, e.z) ? 0.4 : 1;
     // musou part r2: ~55 KOs land inside 1 s of Musou; full debris per KO buried the launch fan and the dragon once the
     // payoff stopped being a whiteout, so a Musou KO (not an officer) sheds a few smaller chunks and no body blocks
     const mk = game.hero.state === 'musou' && !e.officer;
@@ -1002,6 +1010,7 @@ export function createVfx(scene, game, world) {
     if (e.officer) { star(e.x, e.y, e.z, 2.6, 0.3, PULSE_WARM, -1, 2); lightFlash(e.x, e.y, e.z, [1, 0.55, 0.25], 45, 0.3); ring(e.x, e.z, 3, 0.4, [1.6, 0.9, 0.4]); }
     if (vrng.chance(0.5)) embers(e.x, e.y - 0.4, e.z, 2, 0.3);
     dustPuff(e.x, e.z, 2, 1.4, 0.55, 0.15, 0.4);
+    dimK = 1;
   });
   // duel blow (Shu ally ↔ Wei grunt): a small contact spark, a few needles on a KO — the hero's hits stay the big ones
   on('clash', (e) => { star(e.x, e.y, e.z, e.killed ? 0.6 : 0.35, 0.1, FLASH_WARM); needleBurst(e.x, e.y, e.z, e.killed ? 5 : 2, e.dx, e.dz, 9, NEEDLE_WARM, 0.035); });
@@ -1133,10 +1142,13 @@ export function createVfx(scene, game, world) {
       rocks(e.x, e.z, 8, R * 0.6, 0.1, 0.24, [3, 6], 3); wall(e.x, e.z, R * 1.2, 1.2, 0.35, WALL_WARM);
       lightFlash(e.x, 1, e.z, [1, 0.5, 0.25], 30, 0.22);
     } else {
-      const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
-      for (let k = 0; k < 4; k++) { const d = 1 + k * (e.len - 1) / 3.2; dustPuff(e.x + fx * d, e.z + fz * d, 3, 2.2, 0.5, 0.1, 0.55); }
-      beam(STREAK, e.x + fx * 0.6, 1.2, e.z + fz * 0.6, fx, 0, fz, e.len, 1.0, 0.3, [2.4, 0.7, 0.3]);
-      rocks(e.x + fx * e.len * 0.6, e.z + fz * e.len * 0.6, 8, 1.4, 0.1, 0.24, [3, 6], 3);
+      const N = e.n || 1;                                       // rays: every spoke gets the lane's streak (lighter)
+      for (let i = 0; i < N; i++) {
+        const yaw = e.yaw + i * 2 * Math.PI / N, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        for (let k = 0; k < (N > 1 ? 2 : 4); k++) { const d = 1 + k * (e.len - 1) / (N > 1 ? 1.2 : 3.2); dustPuff(e.x + fx * d, e.z + fz * d, 3, 2.2, 0.5, 0.1, 0.55); }
+        beam(STREAK, e.x + fx * 0.6, 1.2, e.z + fz * 0.6, fx, 0, fz, e.len, 1.0, 0.3, [2.4, 0.7, 0.3]);
+        if (N === 1 || i % 2 === 0) rocks(e.x + fx * e.len * 0.6, e.z + fz * e.len * 0.6, N > 1 ? 4 : 8, 1.4, 0.1, 0.24, [3, 6], 3);
+      }
     }
   });
   on('actor:hit', (e) => { if (e.stagger) { star(e.x, e.y + 0.5, e.z, 2.0, 0.3, [2.4, 2.0, 0.8]); ring(e.x, e.z, 3, 0.4, [2.2, 1.8, 0.8]); flash(0.08); } });
