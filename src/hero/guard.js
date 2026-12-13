@@ -24,27 +24,28 @@ function canGuard(h) {
   if (!h.grounded || h.dead) return false;
   if (h.state === 'guard' || h.state === 'idle' || h.state === 'run') return true;
   const m = h.state === 'attack' && h.move && h.kit.moves[h.move];
-  return !!m && h.move[0] === 'n' && h.moveT >= m.cancel;        // an N-string's recovery
+  // an N-string's recovery: a light move lets go once its last strike is through (N6 and the charges are a commitment)
+  return !!m && h.move[0] === 'n' && !m.armor && !m.air && m.hits.every(({ f }) => h.moveT > f[1]);
 }
 
 /** One sim step of the guard. Returns true while the hero is guarding (combo / locomotion must not run this frame). */
 export function stepGuard(h, inp, game) {
   const held = !!inp.held?.guard, pressed = !!inp.pressed?.guard;
+  // the parry clock: sim frames since the press, while it stays held (a press made mid-swing still counts from the press)
+  h.guardAge = pressed ? 1 : held ? h.guardAge + 1 : 1e6;
   if (!(held || pressed) || !canGuard(h)) {
-    if (h.state === 'guard') { setState(h, 'idle'); h.guardAge = 0; }
+    if (h.state === 'guard') setState(h, 'idle');
     return false;
   }
   if (h.state !== 'guard') {
     h.move = null; h.buf = null; h.runT = 0;
     setState(h, 'guard');
-    h.guardAge = pressed ? 0 : 1e6;                              // raised by a press: the parry clock starts
     const a = game.actors.nearestFoe(h.x, h.z, 14);
     if (a) h.yaw = Math.atan2(a.x - h.x, a.z - h.z);             // squares up to the nearest boss
     emit('guard:up', { x: h.x, y: h.y, z: h.z });
-  } else if (pressed) h.guardAge = 0;                             // re-pressed while it is still up (pad + key)
-  h.guardAge++;
+  }
   h.buf = null;                                                   // no attacks out of a held guard
-  if (h.dodgeBuf) { h.dodgeBuf = 0; h.guardAge = 0; startDodge(h, inp, game.cam.yaw); return true; }
+  if (h.dodgeBuf) { h.dodgeBuf = 0; h.guardAge = 1e6; startDodge(h, inp, game.cam.yaw); return true; }
   const [dx, dz, mag] = stickDir(inp, game.cam.yaw), sp = LOCO.runSpeed * DUEL.guardSpeed * mag;
   h.vx = dx * sp; h.vz = dz * sp; h.speed = sp;
   const a = game.actors.nearestFoe(h.x, h.z, 14);

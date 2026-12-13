@@ -10,16 +10,20 @@ export function bossPolicy({ dodge = false, parry = false } = {}) {
     const h = game.hero;
     let threat = null;
     for (const b of game.actors.list) { const k = b.atk; if (b.isFoe && k && k.t <= k.w + k.a && (!threat || strikeIn(k) < strikeIn(threat.atk))) threat = b; }
+    // --parry: within reach of a boss the bot ends its strings without the charge finisher (armoured, it commits past
+    // any wind-up; a guard comes up from a light move once its last strike is through)
+    if (parry && inp.pressed.charge) for (const b of game.actors.list) if (b.isFoe && !b.dead && b.mode === 'join' && Math.hypot(b.x - h.x, b.z - h.z) < 9) { inp.pressed.charge = false; break; }
     const a = threat?.atk;
     if (!a || h.state === 'musou') { wasHeld = false; return; }
     const D = a.A, left = strikeIn(a);                         // sf until the blow's first active frame (≤ 0: it is out)
     const roll = dodge || (parry && D.unblockable);
     if (parry && !D.unblockable && left > 0) {
       // release one frame, press on the parry frame: the press lands inside every tier's window (≥ 4 sf)
-      const tap = left === 1, hold = left <= 14 && left > 2;
+      const tap = left === 1, hold = left > 2;   // guard up through the wind-up (it drops the buffered swing)
       inp.held.guard = hold || tap; inp.pressed.guard = (hold && !wasHeld) || tap;
       wasHeld = inp.held.guard;
-      if (hold || tap) { inp.pressed.attack = inp.pressed.charge = false; }
+      // stop swinging 40 sf out: a guard only comes up from idle / run / an N-string's recovery
+      inp.pressed.attack = inp.pressed.charge = inp.pressed.jump = false;
       return;
     }
     wasHeld = false;

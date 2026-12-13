@@ -24,7 +24,7 @@ export function createHero(game) {
     Object.assign(h, { dead: false, x, y: 0, z, vx: 0, vy: 0, vz: 0, yaw, hp: h.hpMax, musou: 0, state: 'idle', stateT: 0, move: null,
       moveT: 0, moveSeq: 0, grounded: true, airAttack: false, iframes: 0, speed: 0, runT: 0, runPhase: 0, combo: 0, comboT: 0,
       kos: 0, buf: null, bufT: 0, dodgeBuf: 0, jumpBuf: 0, musouBuf: 0, musouClip: null, musouT: 0,
-      airN: 0, moveAir: false, dodgeSeq: 0, guardAge: 0, guards: 0, parries: 0 });   // guard.js: parry clock, tallies                // combo-system: air-string count, vault
+      airN: 0, moveAir: false, dodgeSeq: 0, guardAge: 1e6, guards: 0, parries: 0 });   // guard.js: parry clock, tallies                // combo-system: air-string count, vault
     Object.assign(h.anim, { id: 'idle', t: 0, k: 0, seq: -1, blendF: 1, blendN: 1, yaw,
       lean: 0,                        // run bank (locomotion)
       fx: x, fz: z, px: x, pz: z,     // spear-anim: root at the transition / last step (feet stay planted through a blend)
