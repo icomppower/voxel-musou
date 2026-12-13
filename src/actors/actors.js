@@ -23,7 +23,8 @@
 // Roles
 //   boss  foe. Chases the hero and swings telegraphed attacks from data (attacks[] below): the warning decal on the ground
 //         IS the hitbox and fills over the wind-up (sim frames, so it holds through hitstop). He never flinches, but
-//         poise (dmg × 1.6 heavy × 0.5 Musou) breaks into a stagger (the swing is cancelled, free hits). Enraged under
+//         poise (dmg × 1.6 heavy × 0.5 Musou) breaks into 崩勢 (the swing is cancelled; DUEL.breakT sf of free hits at
+//         × DUEL.breakK, then the poise refills; a parry takes half of it at once: hero/guard.js). Enraged under
 //         ACTOR.rage HP: wind-ups × rageK, shorter pauses. At retreatAt he breaks off and runs (actor:retreat), at 0 HP he
 //         falls (actor:down); either counts as the hero's KO. Blows × game.diff.dmg on the hero (i-frames after one even
 //         through armour: hero.hurt), and they throw the Shu soldiers caught in them (combat.npcStrike). A kit with a
@@ -176,7 +177,7 @@ export function createActors(game) {
     const ch = typeof d.kit === 'string' ? CHARS[d.kit] || NPCS[d.kit] : null, kit = ch ? ch.kit : d.kit || CHARS.zhaoyun.kit;
     const role = d.role || 'ally', foe = role === 'boss', h = game.hero;
     const at = Array.isArray(d.at) ? d.at : d.at ? [d.at.x, d.at.z] : [h.x, h.z + 6], [x, z] = clampWalk(at[0], at[1]);
-    const hp = Math.round((d.hp ?? (foe ? ACTOR.hp : ACTOR.allyHp)) * (foe ? game.diff.officerHp : 1)), poise = d.poise ?? kit.bossPoise ?? ACTOR.poise;   // (kit.bossPoise: the kit's boss profile)
+    const hp = Math.round((d.hp ?? (foe ? ACTOR.hp : ACTOR.allyHp)) * (foe ? game.diff.officerHp : 1)), poise = Math.round((d.poise ?? kit.bossPoise ?? ACTOR.poise) * DUEL.poiseK);   // (kit.bossPoise: the kit's boss profile)
     const a = {
       id: ++ids, key, role, isFoe: foe, kit, char: ch, intro: d.intro || null,
       name: d.name || (ch ? ch.name : { zh: '敵將', en: 'OFFICER' }), seal: d.seal ?? (ch ? ch.seal : '將'), tint: d.tint ?? kit.tint ?? TINT,
@@ -207,10 +208,15 @@ export function createActors(game) {
 
   // ---- damage (combat.js)
   /** Poise gone: the swing is cancelled and he staggers (free hits); it refills when he recovers. */
-  function breakPoise(a) { a.poise = 0; a.atk = null; a.taunt = 0; a.y = 0; a.breakT = ACTOR.stagger; set(a, 'stagger'); }
+  function breakPoise(a) {
+    a.poise = 0; a.atk = null; a.taunt = 0; a.y = 0; a.breakT = DUEL.breakT; set(a, 'stagger');
+    emit('actor:break', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, tint: a.tint });
+  }
   A.hurt = (a, dmg, heavy, musou) => {
     const counter = a.counterT > 0;
     if (counter) dmg *= DUEL.counterK;                               // guard.js: the opening after a parry
+    const broken = a.state === 'stagger' && a.breakT > 0;
+    if (broken) dmg *= DUEL.breakK;                                  // 崩勢: × 1.5 while his poise is broken
     a.hp = Math.max(0, a.hp - dmg); a.flash = heavy ? 12 : 7;
     const off = a.retreatAt && a.hp <= a.hpMax * a.retreatAt, fell = !off && a.hp <= 0;
     let stagger = false;
@@ -218,7 +224,7 @@ export function createActors(game) {
       a.poise -= dmg * (heavy ? 1.6 : 1) * (musou ? 0.5 : 1);
       if (a.poise <= 0) { breakPoise(a); stagger = true; }
     }
-    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, tint: a.tint });
+    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, broken, tint: a.tint });
     if (off) { a.hp = Math.max(1, a.hp); retreat(a, null, true); }
     else if (fell) { a.dead = true; a.atk = null; a.y = 0; set(a, 'down'); emit('actor:down', { key: a.key, x: a.x, z: a.z }); }
     return off || fell;

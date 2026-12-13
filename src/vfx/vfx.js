@@ -1158,7 +1158,7 @@ export function createVfx(scene, game, world) {
     needleBurst(e.x, e.y, e.z, 16, 0, 0, 18, [[3, 2.8, 2.2], c], 0.05, 1.4); lightFlash(e.x, e.y, e.z, [1, 0.9, 0.7], 50, 0.25); flash(0.12);
   });
   on('guard', (e) => { star(e.x, e.y, e.z, e.boss ? 1.1 : 0.5, 0.12, [2.2, 2.0, 1.6]); needleBurst(e.x, e.y, e.z, e.boss ? 8 : 3, 0, 0, 10, [[2.4, 2.1, 1.5]], 0.035); });
-  on('actor:hit', (e) => { if (e.stagger) { star(e.x, e.y + 0.5, e.z, 2.0, 0.3, [2.4, 2.0, 0.8]); ring(e.x, e.z, 3, 0.4, [2.2, 1.8, 0.8]); flash(0.08); } });
+  on('actor:break', (e) => { star(e.x, e.y + 0.5, e.z, 2.4, 0.32, [2.6, 2.2, 0.9]); ring(e.x, e.z, 3.6, 0.45, [2.4, 2.0, 0.9]); needleBurst(e.x, e.y, e.z, 12, 0, 0, 14, [[2.8, 2.4, 1.2]], 0.05, 1.3); flash(0.1); });
   on('pickup', (e) => {
     ring(e.x, e.z, 1.6, 0.45, [0.5, 2.0, 0.7]); star(e.x, 0.8, e.z, 1.1, 0.25, [1.2, 2.4, 1.0]);
     for (let i = 0; i < 10; i++) sparks.spawn(e.x + vrng.range(-0.5, 0.5), vrng.range(0.1, 0.6), e.z + vrng.range(-0.5, 0.5), 0, vrng.range(1.5, 3), 0, vrng.range(0.5, 0.9), vrng.range(0.03, 0.05), 3, 0.6, 2.2, 0.8);

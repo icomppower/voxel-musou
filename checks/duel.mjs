@@ -11,7 +11,7 @@ const { ARMIES } = await import('../src/crowd/armies.js');
 const { makeRng } = await import('../src/core/rng.js');
 
 const out = {};
-const BREAK = (a) => 1;   // (step 3: × DUEL.breakK while he is broken)
+const BREAK = (a) => (a.state === 'stagger' ? DUEL.breakK : 1);
 /** An empty field, the hero and one boss `d` m ahead of him (squared up, past his intro). */
 function duel(kit, { diff = 'normal', d = 3, char = 'zhaoyun', poise } = {}) {
   const B = boot({ mode: 'free', map: 'dingjun', char, diff, story: false, seed: 7 });
@@ -72,8 +72,8 @@ for (const d of DIFFS) {
   const hp = a.hp; g.actors.hurt(a, 100, false, false);
   assert.equal(base, 100); assert.equal(hp - a.hp, 100 * DUEL.counterK, 'counter × 1.3 after a parry');
   for (let i = 0; i < DUEL.counter + DUEL.parryStop + 2; i++) step(g, NO_INPUT());
-  const hp2 = a.hp; g.actors.hurt(a, 100, false, false);
-  assert.equal(hp2 - a.hp, 100 * BREAK(a), 'the counter window closes after 40 sf');
+  const hp2 = a.hp, k2 = BREAK(a); g.actors.hurt(a, 100, false, false);
+  assert.equal(hp2 - a.hp, 100 * k2, 'the counter window closes after 40 sf');
   T.off(); T2.off();
 }
 // a leap is parried on its landing

@@ -321,7 +321,7 @@ export function createAudio(game) {
   });
   on('parry', () => { if (ok()) { play(pick(B.clank), { gain: 1.1, rate: 1.25, send: 0.3, prio: 1 }); play(pick(B.hitHeavy), { gain: 0.7, rate: 1.1, send: 0.2 }); } });
   on('guard', (e) => { if (ok()) play(pick(B.clank), { gain: e.boss ? 0.7 : 0.4, rate: e.boss ? 0.9 : 1.1, send: 0.15 }); });
-  on('actor:hit', (e) => { if (ok() && e.stagger) play(pick(B.clank), { gain: 0.8, rate: 0.7, send: 0.2, prio: 1 }); });
+  on('actor:break', () => { if (ok()) play(pick(B.clank), { gain: 0.9, rate: 0.7, send: 0.2, prio: 1 }); });
   on('pickup', () => ok() && play(B.ready, { gain: 0.45, rate: 1.35, send: 0.25, prio: 1 }));
 
   // ---- Musou

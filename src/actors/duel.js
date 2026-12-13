@@ -22,6 +22,7 @@ export const DUEL = {
   parryStop: 6,             // hitstop sf
   counter: 40, counterK: 1.3,   // sf after a parry in which hits on that boss deal × counterK
   breakT: 120, breakK: 1.5,     // 崩勢: sf a poise break lasts, damage × while it does
+  poiseK: 1.12,                  // × every boss's poise (balance: keeps the time-to-kill without parries where it was, see checks)
   stalk: [6, 9],            // m: the boss without the attack token keeps this far off the hero
   handover: [30, 60],       // sf after one boss's recovery before the other may take the token
   pincer: 20 * 60, pincerWind: 10,   // 上級 / 修羅: sf between pincers, extra wind-up sf
