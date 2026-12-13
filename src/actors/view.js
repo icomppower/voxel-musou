@@ -96,7 +96,7 @@ export function createActorsView(scene, game, compile) {
     if (a.state === 'down') { const u = Math.min(1, a.stT / 36); rig.root.rotation.x = -1.45 * u * u; }   // topples onto his back
     rig.root.updateMatrixWorld(true);
     // struck: red flash; enraged boss: a slow red pulse (emissive of the kit's body material)
-    const f = a.flash / 12, rage = a.isFoe && !a.dead && a.hp < a.hpMax * ACTOR.rage ? 0.12 + 0.1 * Math.sin(game.frame * 0.1) : 0;
+    const f = a.flash / 12, rage = a.isFoe && !a.dead && game.actors.raged(a) ? 0.12 + 0.1 * Math.sin(game.frame * 0.1) : 0;
     const e = v.m.material.emissive;
     if (e) e.setRGB(Math.max(0.9 * f, rage), 0.14 * f + 0.02 * rage, 0.08 * f);
     if (v.fresh) { v.sec.reset(); v.fresh = false; }

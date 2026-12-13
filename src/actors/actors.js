@@ -145,7 +145,15 @@ export function createActors(game) {
   const turn = (a, yaw, rate) => { const d = wrap(yaw - a.yaw), m = rate * DT; a.yaw += Math.max(-m, Math.min(m, d)); };
   const go = (a, yaw, sp) => { a.x += Math.sin(yaw) * sp * DT; a.z += Math.cos(yaw) * sp * DT; a.speed = sp; };
 
-  A.reset = () => { A.list.length = 0; byKey.clear(); keys = 0; };
+  // Two officers at once (officer duels): the attack token. tok.who = the boss who may attack; the other stalks. wait =
+  // sf before the next attack may start (the hand-over pause); idle = sf the holder has gone without attacking;
+  // pincerT = sf to the next pincer (上級 / 修羅); pincers = how many this battle (checks).
+  const tok = A.tok = { who: null, wait: 0, idle: 0, pincerT: DUEL.pincer, pincers: 0 };
+  A.reset = () => { A.list.length = 0; byKey.clear(); keys = 0; Object.assign(tok, { who: null, wait: 0, idle: 0, pincerT: DUEL.pincer, pincers: 0 }); };
+  /** Enraged: under ACTOR.rage HP, or his partner has fallen / broken off. */
+  const raged = A.raged = (a) => a.enraged || a.hp < a.hpMax * ACTOR.rage;
+  /** The other boss fighting the hero beside a (join mode, on his feet), or null: with one, the attack token applies. */
+  const partner = (a) => { for (const b of A.list) if (b !== a && A.foe(b) && b.mode === 'join') return b; return null; };
   A.get = (key) => byKey.get(key) || null;
   A.foe = (a) => a.isFoe && !a.invuln && a.state !== 'down' && a.state !== 'retreat' && a.state !== 'gone';
   A.nearestFoe = (x, z, maxR, yaw = 0, cone = Math.PI) => {
@@ -225,6 +233,7 @@ export function createActors(game) {
       if (a.poise <= 0) { breakPoise(a); stagger = true; }
     }
     emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, broken, tint: a.tint });
+    if (off || fell) for (const b of A.list) if (b !== a && A.foe(b) && !b.enraged) { b.enraged = true; emit('actor:enrage', { key: b.key, name: b.name }); }   // his partner enrages at once
     if (off) { a.hp = Math.max(1, a.hp); retreat(a, null, true); }
     else if (fell) { a.dead = true; a.atk = null; a.y = 0; set(a, 'down'); emit('actor:down', { key: a.key, x: a.x, z: a.z }); }
     return off || fell;
@@ -256,16 +265,16 @@ export function createActors(game) {
     for (const k of a.attacks) if (d >= k.range[0] && d <= k.range[1] && (r -= k.weight) < 0) return k;
     return null;
   }
-  function start(a, D) {
-    const h = game.hero, rage = a.hp < a.hpMax * ACTOR.rage;
+  function start(a, D, pincer = false) {
+    const h = game.hero, rage = raged(a);
     a.yaw = Math.atan2(h.x - a.x, h.z - a.z);
-    const k = { A: D, t: 0, w: Math.max(8, Math.round(D.windup * (rage ? ACTOR.rageK : 1))), a: D.active, r: D.recover, x: a.x, z: a.z,
+    const k = { A: D, t: 0, w: Math.max(8, Math.round(D.windup * (rage ? ACTOR.rageK : 1))) + (pincer ? DUEL.pincerWind : 0), pincer, a: D.active, r: D.recover, x: a.x, z: a.z,
       yaw: a.yaw, tx: a.x, tz: a.z, key: NPC_KEY + (keys = (keys + 64) % 5e8), seq: ++a.seq };
     if (D.shape === 'leap') {                                         // onto where the hero stands, ≤ len m
       const ex = h.x - a.x, ez = h.z - a.z, s = Math.min(1, D.len / (Math.hypot(ex, ez) || 1));
       [k.tx, k.tz] = clampWalk(a.x + ex * s, a.z + ez * s, 0.5);
     }
-    a.atk = k; set(a, 'attack');
+    a.atk = k; set(a, 'attack'); tok.idle = 0;
   }
   /** Checks / bench: boss `key` starts attack `id` now, facing the hero (false if he has no such attack). */
   A.force = (key, id) => {
@@ -311,8 +320,10 @@ export function createActors(game) {
       if (!D.every ? t === k.w + 1 : (t - k.w - 1) % D.every === 0) blow(a, k, t === k.w + 1);
     }
     if (t >= E + k.r) {
-      const p = a.hp < a.hpMax * ACTOR.rage ? ACTOR.ragePause : ACTOR.pause;
+      const p = raged(a) ? ACTOR.ragePause : ACTOR.pause;
       a.atk = null; set(a, 'idle'); a.pause = rng.int(p[0], p[1]);
+      const o = partner(a);                                           // two officers: the token goes over after a pause
+      if (o) { tok.who = o; tok.wait = a.pause + rng.int(DUEL.handover[0], DUEL.handover[1]); tok.idle = 0; }
     }
   }
   function boss(a) {
@@ -328,6 +339,25 @@ export function createActors(game) {
       return;
     }
     turn(a, face, ACTOR.turn);
+    // two officers at once: only the token's holder attacks; the other stalks at 6-9 m (strafing, a taunt now and then)
+    const o = partner(a);
+    if (o) {
+      if (!tok.who || tok.who === o && (!A.foe(o) || o.mode !== 'join')) tok.who = a;
+      if (tok.who !== a) {
+        if (a.pause > 0) a.pause--;
+        const [near, far] = DUEL.stalk, side = face + (a.id & 1 ? 1 : -1) * Math.PI / 2;
+        if (d < near) go(a, face + Math.PI, ACTOR.walk);              // backs off (still facing him)
+        else if (d > far) go(a, a.yaw, d > far + 3 ? ACTOR.run : ACTOR.walk);
+        else go(a, side, 1.4);
+        if (a.kit.clips.taunt && d >= near && d <= far && a.stT % 360 === 240) a.taunt = 50;
+        return;
+      }
+      if (o.state === 'attack' || tok.wait > 0) {                     // his partner is still swinging / the hand-over pause
+        if (a.pause > 0) a.pause--;
+        if (d > 3.2) go(a, a.yaw, d > 8 ? ACTOR.run : ACTOR.walk); else go(a, face + (a.seq & 1 ? 1 : -1) * Math.PI / 2, 1.4);
+        return;
+      }
+    }
     if (a.pause > 0) { a.pause--; go(a, face + (a.seq & 1 ? 1 : -1) * Math.PI / 2, 1.4); }   // circles him between attacks
     else if (d > 3.2) go(a, a.yaw, d > 8 ? ACTOR.run : ACTOR.walk);
     if (!a.cd && !a.pause) {
@@ -465,9 +495,36 @@ export function createActors(game) {
     } else { an.id = 'idle'; an.t = (game.frame % 150) / 150; an.seq = -2; }
   }
 
+  /** Pincer (上級 / 修羅, two officers): both telegraph together, + DUEL.pincerWind sf of wind-up, with shapes that leave a
+   *  safe answer — the nearer one his ring / rays / circle round himself, the other a lane at the hero. */
+  function pincer() {
+    const f = A.list.filter((a) => A.foe(a) && a.mode === 'join');
+    if (f.length !== 2 || game.hero.dead || !DUEL.pincerTiers.includes(game.diff.id)) return;
+    if (--tok.pincerT > 0) return;
+    const h = game.hero, dist = (a) => Math.hypot(a.x - h.x, a.z - h.z);
+    if (f.some((a) => a.state !== 'idle' && a.state !== 'move' || a.taunt > 0 || a.cd > 0 || dist(a) > 11)) return;   // waits for both to be free and close
+    const area = (a) => a.attacks.find((D) => !D.unblockable && D.shape === 'ring') || a.attacks.find((D) => !D.unblockable && D.shape === 'rays')
+      || a.attacks.find((D) => !D.unblockable && D.shape === 'circle');
+    const lane = (a) => a.attacks.find((D) => !D.unblockable && D.shape === 'lane' && dist(a) <= D.len);
+    f.sort((a, b) => dist(a) - dist(b));
+    let [p, q] = f;                                                    // p: the area round himself, q: the lane
+    if (!area(p) || !lane(q)) [p, q] = [q, p];
+    if (!area(p) || !lane(q)) return;
+    start(p, area(p), true); start(q, lane(q), true);
+    tok.pincerT = DUEL.pincer + rng.int(-120, 120); tok.pincers++; tok.who = q; tok.wait = 0; tok.idle = 0;
+    emit('actor:pincer', { keys: [p.key, q.key] });
+  }
+
   A.step = () => {
     for (const a of A.list) if (a.flash > 0) a.flash--;
     if (game.freeze > 0) return;                                        // Musou activation: the field holds still
+    if (!(game.hitstop > 0)) {
+      if (tok.wait > 0) tok.wait--;
+      // the holder who cannot get a swing in for 5 s (staggered, out of range, called off) hands the token on
+      const w = tok.who;
+      if (w && (!A.foe(w) || w.mode !== 'join' || w.state === 'stagger' || ++tok.idle > 300)) { tok.who = partner(w) || null; tok.idle = 0; }
+      pincer();
+    }
     for (const a of A.list) {
       if (a.state === 'gone' || (a.isFoe && game.hitstop > 0)) continue;
       a.stT++; a.speed = 0;

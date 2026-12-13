@@ -122,6 +122,46 @@ const SCENES = {
     assert(r.hpLost >= 30 && r.guards === 0, 'the unblockable goes through the guard');
     await page.close();
   },
+  // 崩勢: 呂布's poise broken → the bar tag 「崩勢 ×1.5」 with its draining sweep
+  break: async () => {
+    const page = await open(free('lubu'));
+    const r = await page.evaluate(() => {
+      B.clear(); B.place('duo0', 3.5); B.cam(0, 0.45);
+      const g = window.__duel.game, a = g.actors.get('duo0');
+      g.actors.hurt(a, a.poise, false, false); B.steps(30);
+      const hp = a.hp; g.actors.hurt(a, 100, false, false);
+      return { state: a.state, mult: (hp - a.hp) / 100, breakT: a.breakT, stT: a.stT };
+    });
+    const info = await shot(page, 'break', r);
+    assert(r.state === 'stagger' && r.mult === 1.5 && info.bars[0].broken, '崩勢 in the page');
+    await page.close();
+  },
+  // two officers: two bars, one swinging while the other stalks
+  duo: async () => {
+    const page = await open(free('xiahouyuan,zhanghe'));
+    await page.evaluate(() => {
+      B.clear(); B.place('duo0', 3.5, -1); B.place('duo1', 7.5, 4); B.cam(0, 0.6);
+      const A = window.__duel.game.actors; A.tok.who = A.get('duo0'); A.tok.wait = 0; A.force('duo0', A.get('duo0').attacks[0].id); B.steps(14);
+    });
+    const info = await shot(page, 'duo');
+    assert(info.bars.length === 2 && info.bars[0].tint !== info.bars[1].tint, 'two boss bars, two tints');
+    assert(info.bosses.filter((b) => b.state === 'attack').length === 1 && info.warn.length === 1, 'one attacker, one warning');
+    await page.close();
+  },
+  // a pincer on 上級: both telegraph together, one combined banner
+  pincer: async () => {
+    const page = await open('go=free&map=dingjun&char=zhaoyun&enemies=40&diff=hard&duo=xiahouyuan,zhanghe');
+    const r = await page.evaluate(() => {
+      B.clear(); B.place('duo0', 3.5, -1); B.place('duo1', 7, 3); B.cam(0, 0.7);
+      const A = window.__duel.game.actors; for (const k of ['duo0', 'duo1']) { const a = A.get(k); a.cd = 0; a.pause = 0; a.taunt = 0; }
+      A.tok.pincerT = 1; B.steps(22);
+      return { pincers: A.tok.pincers, diff: window.__duel.game.diff.id };
+    });
+    const info = await shot(page, 'pincer', r);
+    assert(r.diff === 'hard' && r.pincers === 1 && info.bosses.filter((b) => b.state === 'attack').length === 2, 'both wind up in a pincer');
+    assert(info.warnOn === '1' && info.warn.length === 1, 'one combined pincer banner');
+    await page.close();
+  },
 };
 const want = process.argv.slice(2);
 try {

@@ -25,5 +25,5 @@ export const DUEL = {
   poiseK: 1.12,                  // × every boss's poise (balance: keeps the time-to-kill without parries where it was, see checks)
   stalk: [6, 9],            // m: the boss without the attack token keeps this far off the hero
   handover: [30, 60],       // sf after one boss's recovery before the other may take the token
-  pincer: 20 * 60, pincerWind: 10,   // 上級 / 修羅: sf between pincers, extra wind-up sf
+  pincer: 20 * 60, pincerWind: 10, pincerTiers: ['hard', 'chaos'],   // 上級 / 修羅 only: sf between pincers, extra wind-up sf
 };

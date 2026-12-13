@@ -24,3 +24,59 @@ const out = globalThis.__duelOut;
   out.break = { frames, mult: 1.5, refill: `${a.poise}/${a.poiseMax}` };
   B.off();
 }
+
+// ---- two officers: the attack token (never both in wind-up / active outside a pincer), stalking at 6-9 m, pincers on
+// 上級 / 修羅 only (each leaves a safe spot), the survivor enrages when his partner falls
+{
+  const { inAttack, strikeFrame } = await import('../src/actors/actors.js');
+  const { events } = await import('./lib/sim.mjs');
+  out.duo = {};
+  for (const [pair, diff] of [[['xiahouyuan', 'zhanghe'], 'easy'], [['xiahouyuan', 'zhanghe'], 'normal'], [['xiahouyuan', 'zhanghe'], 'hard'], [['lubu', 'caocao'], 'chaos'], [['zhangliao', 'lubu'], 'hard']]) {
+    const B = boot({ mode: 'free', map: 'dingjun', story: false, seed: 11, diff }), g = B.game, h = g.hero, A = g.actors;
+    const [p, q] = pair.map((kit, n) => A.spawn(`duo${n}`, { kit, role: 'boss', at: [h.x + (n ? 6 : -6), h.z + 12], hp: 1e7 }));
+    let pincers = 0; events.on('actor:pincer', () => { if (g === B.game && !B.done) pincers++; });
+    const live = (a) => a.atk && a.atk.t <= a.atk.w + a.atk.a;         // in wind-up / active
+    const n = { [p.key]: 0, [q.key]: 0 }, seq = {}, stalk = [], safe = [];
+    let both = 0, pincerFrames = 0;
+    for (let f = 0; f < 10000; f++) {
+      h.iframes = 1e9; h.hp = h.hpMax;
+      // the hero walks a slow figure so the bosses have to move with him
+      step(g, { mx: Math.sin(f / 240) * 0.25, my: Math.cos(f / 410) * 0.2, held: {}, pressed: {} });
+      for (const a of [p, q]) if (a.atk && seq[a.key] !== a.atk.seq) {
+        seq[a.key] = a.atk.seq; n[a.key]++;
+        if (a.atk.pincer && a === A.tok.who) {                         // (once per pincer, on the lane boss) a safe spot within 9 m of the hero
+          const ks = [p.atk, q.atk]; let ok = false;
+          for (let i = 0; i < 400 && !ok; i++) {
+            const r = 9 * Math.sqrt((i + 0.5) / 400), th = i * 2.399963, x = h.x + Math.cos(th) * r, z = h.z + Math.sin(th) * r;
+            ok = ks.every((k) => !inAttack(k.A, k.x, k.z, k.yaw, x, z));
+          }
+          safe.push(ok);
+        }
+      }
+      if (live(p) && live(q)) { if (p.atk.pincer && q.atk.pincer) pincerFrames++; else both++; }
+      const s = A.tok.who === p ? q : A.tok.who === q ? p : null;
+      if (s && s.state !== 'attack' && s.state !== 'stagger' && !live(p) && !live(q) && f > 600) stalk.push(Math.hypot(s.x - h.x, s.z - h.z));
+    }
+    B.done = true;
+    const tier = diff === 'hard' || diff === 'chaos';
+    assert.equal(both, 0, `${pair} ${diff}: both bosses in wind-up / active outside a pincer for ${both} sf`);
+    assert(n[p.key] >= 10 && n[q.key] >= 10, `${pair} ${diff}: both must get their turns (${JSON.stringify(n)})`);
+    assert.equal(A.tok.pincers, pincers);
+    if (tier) { assert(pincers >= 4 && pincers <= 9, `${pair} ${diff}: about one pincer per 20 s (${pincers} in 10,000 sf)`); assert(safe.length === pincers && safe.every(Boolean), `${pair} ${diff}: every pincer leaves a safe spot`); }
+    else assert.equal(pincers, 0, `${pair} ${diff}: pincers only on 上級 / 修羅`);
+    stalk.sort((a, b) => a - b);
+    const med = stalk[stalk.length >> 1], inBand = stalk.filter((d) => d >= 5 && d <= 10).length / stalk.length;
+    assert(med >= 5.5 && med <= 9.5 && inBand > 0.7, `${pair} ${diff}: the waiting boss stalks at 6-9 m (median ${med?.toFixed(1)}, ${(inBand * 100).toFixed(0)} % in 5-10 m)`);
+    out.duo[`${pair.join('+')} ${diff}`] = { attacks: n, overlapOutsidePincer: both, pincers, pincerFrames, stalkMedian: +med.toFixed(1), stalkInBand: +inBand.toFixed(2) };
+    // one falls → the other enrages at once
+    assert(!q.enraged && !A.raged(q));
+    A.hurt(p, p.hp, true, false);
+    assert(p.dead && q.enraged && A.raged(q), `${pair}: the survivor enrages when his partner falls`);
+    B.off();
+  }
+  // a single boss never holds a token conversation: no pincer, no stalking
+  const B = boot({ mode: 'free', map: 'dingjun', story: false, seed: 5, diff: 'chaos' }), g = B.game;
+  g.actors.spawn('solo', { kit: 'lubu', role: 'boss', at: [g.hero.x, g.hero.z + 8], hp: 1e7 });
+  for (let f = 0; f < 3000; f++) { g.hero.iframes = 1e9; step(g, NO_INPUT()); }
+  assert.equal(g.actors.tok.pincers, 0); B.off();
+}

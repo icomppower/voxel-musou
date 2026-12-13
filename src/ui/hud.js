@@ -210,6 +210,7 @@ export function createHud(root, game, camera) {
     else if (e.role === 'ally') banner(`<em>${zh}</em> 參戰`, `${cap(en)} joins the battle`, 150, false, 1);
   });
   on('actor:hit', (e) => { S.hitF[e.key] = S.actF = game.frame; });
+  on('actor:enrage', (e) => banner(`<em>${e.name.zh}</em> 激怒！`, `${cap(e.name.en)} is enraged!`, 130, false, 1));
   on('parry', (e) => { S.parryF = S.actF = game.frame; parryEl.style.setProperty('--tint', css(e.tint)); });
   on('actor:retreat', (e) => {
     const a = game.actors.get(e.key);
@@ -416,7 +417,7 @@ export function createHud(root, game, camera) {
         if (B.lag < k) B.lag = k;
         set(B.i, 'transform', `scaleX(${k.toFixed(4)})`); set(B.e, 'transform', `scaleX(${B.lag.toFixed(4)})`);
         set(B.p, 'transform', `scaleX(${clamp01(a.poise / a.poiseMax).toFixed(4)})`);
-        const rage = !a.dead && (k < ACTOR.rage || a.enraged);
+        const rage = !a.dead && game.actors.raged(a);
         B.el.classList.toggle('rage', rage);
         if (rage) B.el.style.setProperty('--p', (0.5 + 0.5 * Math.sin(f * 0.15)).toFixed(2));
         const brk = a.state === 'stagger' && a.breakT > 0;               // 崩勢: the tag, a sweep draining over the break
