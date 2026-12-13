@@ -18,7 +18,7 @@
 // Select → loading also snaps the select stage's key-art frame of the officer (snapArt) for the loading card and result.
 // Maps: startBattle loads the battle's map (world.load: in-page, under the loading card / ink); the title and select
 // always stand on HOME (flow.go('title') swaps back under the ink and clears the last battle's soldiers).
-// Dev shortcut: ?go=free|story|trial[&char=id][&ch=chapter / trial id][&map=map id] skips the screens straight into a
+// Dev shortcut: ?go=free|story|trial[&char=id][&ch=chapter / trial id][&map=map id][&duo=a,b][&diff=id] skips the screens straight into a
 // battle (story without &ch: the first chapter that lists the officer).
 import * as THREE from 'three';
 import { vrng, rng } from './core/rng.js';
@@ -49,10 +49,15 @@ import { createLoading } from './ui/loading.js';
 import { inkWipe, inkBoot, wiping, createNav, sfx, replay } from './ui/menu.js';
 import { createPrologue } from './story/prologue.js';
 import { createResult } from './story/result.js';
-import { difficulty } from './core/difficulty.js';
+import { difficulty, DIFFS } from './core/difficulty.js';
 import { record } from './core/progress.js';
 
 const params = new URLSearchParams(location.search);
+// Dev: &diff=easy|normal|hard|chaos picks the tier for this page load (not saved) · &duo=a,b (free battle) fields two
+// bosses at once (kit ids: lubu, caocao, zhangliao, xiahouyuan, zhanghe) · &nodmg hides the damage numbers · &debug
+// exposes window.__duel = { game, step, render, manual, inp } for the bench scripts (bench/duel-shots.mjs).
+const DEV_DIFF = DIFFS.find((d) => d.id === params.get('diff')) || null;
+const DEBUG = params.has('debug') ? (window.__duel = { manual: false, inp: null }) : null;
 const ENEMIES = Math.max(0, Math.min(2000, params.get('enemies') ? Number(params.get('enemies')) | 0 : 300));
 
 const canvas = document.getElementById('c');
@@ -95,7 +100,7 @@ const hud = createHud(document.getElementById('hud'), game, camRig.camera);
 createAudio(game);
 
 function step() {
-  const inp = input.sample();
+  const inp = DEBUG?.inp ? DEBUG.inp(input.sample()) : input.sample();
   game.cam.step(game, inp);
   game.hero.step(inp);
   game.combat.step();
@@ -129,7 +134,7 @@ function render(real) {
 /** New battle: { char: CHARS id, mode: 'story' | 'trial' | 'free', ch: chapter / trial id, map: maps/index.js id (free;
  *  default HOME) }. Sets the armies, loads the map (no-op if it is up), resets every sim module (deterministic from here: both
  *  RNGs reseeded, frame 0), rebuilds the kit views on a character change, lets the story spawn the field. */
-function startBattle({ char = 'zhaoyun', mode = 'free', ch, map } = {}) {
+function startBattle({ char = 'zhaoyun', mode = 'free', ch, map, duo } = {}) {
   const C = mode === 'free' ? null : chapter(ch);                                         // C2: the chapter / trial
   const who = CHARS[char] || CHARS.zhaoyun, newKit = who.kit !== game.hero.kit;
   char = who.id; ch = C?.CH.id; map = C ? C.CH.map : map || HOME;                          // C2: resolved ids
@@ -138,7 +143,7 @@ function startBattle({ char = 'zhaoyun', mode = 'free', ch, map } = {}) {
   world.load(map, { army: game.army });                                                    // C1
   map = MAP.id;
   const p = { ...spawnPoint(mode), ...C?.CH.start };                                      // C2 (also opens every gate; a trial: the free arena)
-  Object.assign(game, { mode, frame: 0, hitstop: 0, freeze: 0, diff: difficulty() });
+  Object.assign(game, { mode, frame: 0, hitstop: 0, freeze: 0, diff: DEV_DIFF || difficulty() });
   lastRenderFrame = 0;
   vrng.seed(7936); rng.seed(1);
   game.hero.reset({ ...p, char: who });
@@ -148,7 +153,7 @@ function startBattle({ char = 'zhaoyun', mode = 'free', ch, map } = {}) {
   if (newKit) buildViews();
   heroView.reset();
   game.actors.reset(); game.pickups.reset();                                              // C5
-  game.story.reset({ mode, char, ch });                                                    // C2
+  game.story.reset({ mode, char, ch, duo });                                               // C2 (duo: free battle, two bosses)
   menu.querySelector('.t').innerHTML = `${who.name.zh}<i>${who.seal}</i>`;
   menu.querySelector('.sub').innerHTML = `戰局暫停・${game.diff.zh}<small>Battle paused · ${game.diff.en}</small>`;
   document.title = `${who.name.zh} — Voxel Musou`;
@@ -273,6 +278,7 @@ addEventListener('blur', () => { if (state === 'battle') setPaused(true); });
 let acc = 0, last = performance.now();
 const frame = (now) => {
   requestAnimationFrame(frame);
+  if (DEBUG?.manual) { last = now; return; }                          // ?debug: the bench steps and renders by hand
   // clamp at 0 too: the first rAF timestamp can precede the performance.now() taken at module init
   const d = Math.min(0.1, Math.max(0, (now - last) / 1000));
   acc += d * (game.timeScale ?? 1); last = now;                                  // story: victory slow-mo
@@ -288,5 +294,7 @@ const dev = params.get('go');
 // the page opens under full ink (index.html): the first screen is built and compiled under it, then the ink sweeps off
 const devChar = params.get('char') || 'zhaoyun';
 const devCh = chapter(params.get('ch') || CHAPTERS.find((m) => m.CH.heroes.includes(devChar))?.CH.id).CH.id;
-inkBoot(() => dev ? flow.go('battle', { mode: ['story', 'trial'].includes(dev) ? dev : 'free', char: devChar, ch: devCh, map: params.get('map') || undefined }) : flow.go('title'));
+const devDuo = params.get('duo')?.split(',').filter(Boolean).slice(0, 2);
+inkBoot(() => dev ? flow.go('battle', { mode: ['story', 'trial'].includes(dev) ? dev : 'free', char: devChar, ch: devCh, map: params.get('map') || undefined, duo: devDuo }) : flow.go('title'));
+if (DEBUG) Object.assign(DEBUG, { game, step, render, state: () => state });
 requestAnimationFrame(frame);

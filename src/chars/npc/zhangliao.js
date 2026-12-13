@@ -10,6 +10,8 @@
 // panels. Weapon: the 鉤鐮刀 halberd — black lacquered shaft with steel bands and leather grips, a dull-gold collar, a
 // long leaf spear point, a crescent moon-blade on the −X side (horns turned out) and a back hook on +X; dark blue
 // ribbons hang under the head.
+import { attacks as POLEARM } from './polearm.js';
+import { named } from '../../actors/duel.js';
 import { vox, B, P, md, mirX, lamellar } from '../../hero/model.js';
 import { hash01 } from '../../core/rng.js';
 import { FV, glove, bracer, boot, symH } from '../parts.js';
@@ -253,4 +255,14 @@ export const DEF = {
     }
     return out;
   },
+};
+
+// Boss profile (kit.js `boss`): the duel tint, the weapon class's attacks under his own names, his own extra attack.
+export const BOSS = {
+  tint: 0x9fe8ee,                                  // ice (paler than 曹軍's blue, cooler than the allies' green)
+  attacks: named(POLEARM, { sweep: ['雁翎橫掃', 'Goose-Quill Sweep'], chop: ['破軍劈落', 'Army Breaker'], charge: ['逍遙突陣', 'Xiaoyao Charge'], leap: ['威震落月', 'Falling Moon'] }, [
+    // six blades of cold light round him, unblockable, his longest tell — the gaps between them are safe
+    { id: 'six', clip: 'chop', windup: 54, active: 16, recover: 32, every: 8, dmg: 42, shape: 'rays', n: 6, w: 1.8, len: 10, range: [0, 9], weight: 1.5,
+      unblockable: true, name: { zh: '雁行六刃', en: 'Six Wild-Goose Blades' } },
+  ]),
 };

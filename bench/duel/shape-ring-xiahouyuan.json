@@ -1,0 +1,35 @@
+{
+ "frame": 437,
+ "hero": {
+  "hp": 296,
+  "state": "idle",
+  "musou": 15.6
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 512,
+   "state": "attack",
+   "atk": {
+    "id": "moon",
+    "t": 46,
+    "w": 54
+   }
+  }
+ ],
+ "warn": [
+  "不可擋 弓月環擊 0.1 UNBLOCKABLE · Bow-Moon Ring · 閃避或離開範圍 Dodge, or leave the area"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "夏侯淵",
+   "tint": "#ffb52e",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": []
+}

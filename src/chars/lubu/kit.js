@@ -37,12 +37,19 @@ export const LUBU_KIT = defKit({
 }, MOVESET);
 
 // Boss profile (actors.js attacks[]; hitbox == telegraph decal): the tornado round him, the piercing charge down a lane,
-// the leaping impale onto the hero, and — rarer, with the longest tell — the crescent storm's wide ring.
+// the leaping impale onto the hero, six halberd lines splitting the ground round him (rays: stand between them) and —
+// rarer, with the longest tell, unblockable — the crescent storm's wide ring. Names: his own (duel banner).
+LUBU_KIT.tint = 0xf5cf4a;                         // gold
 LUBU_KIT.bossAttacks = [
-  { id: 'sweep', clip: 'c4', windup: 34, active: 30, recover: 30, every: 8, dmg: 34, shape: 'circle', r: 4.4, range: [0, 4.4], weight: 5 },
+  { id: 'sweep', clip: 'c4', windup: 34, active: 30, recover: 30, every: 8, dmg: 34, shape: 'circle', r: 4.4, range: [0, 4.4], weight: 5,
+    name: { zh: '旋戟掃陣', en: 'Halberd Whirl' } },
   { id: 'thrust', clip: 'c3', windup: 30, active: 16, recover: 28, every: 4, dmg: 40, shape: 'lane', w: 2.4, len: 8.5, lunge: 5.4,
-    range: [2.4, 9], weight: 3 },
-  { id: 'leap', clip: 'c5', t1: 0.7, windup: 24, active: 30, recover: 34, dmg: 50, shape: 'leap', r: 4.6, len: 13, h: 3, range: [5.5, 14], weight: 2 },
-  { id: 'storm', clip: 'c6', f: [24, 85], t1: 0.9, windup: 44, active: 44, recover: 30, every: 11, dmg: 30, shape: 'circle', r: 6.4, range: [0, 6], weight: 1.5 },
+    range: [2.4, 9], weight: 3, name: { zh: '貫陣直刺', en: 'Piercing Charge' } },
+  { id: 'leap', clip: 'c5', t1: 0.7, windup: 24, active: 30, recover: 34, dmg: 50, shape: 'leap', r: 4.6, len: 13, h: 3, range: [5.5, 14], weight: 2,
+    name: { zh: '飛將落戟', en: 'Falling Halberd' } },
+  { id: 'spokes', clip: 'c1', windup: 36, active: 20, recover: 30, every: 10, dmg: 36, shape: 'rays', n: 6, w: 1.7, len: 9.5, range: [0, 8], weight: 2,
+    name: { zh: '裂地戟芒', en: 'Rending Spokes' } },
+  { id: 'storm', clip: 'c6', f: [24, 85], t1: 0.9, windup: 56, active: 44, recover: 30, every: 11, dmg: 30, shape: 'circle', r: 6.4, range: [0, 6], weight: 1.5,
+    unblockable: true, name: { zh: '月牙狂嵐', en: 'Crescent Storm' } },
 ];
 LUBU_KIT.bossPoise = 420;

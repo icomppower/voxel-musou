@@ -1,0 +1,36 @@
+{
+ "frame": 391,
+ "hero": {
+  "hp": 342,
+  "state": "idle",
+  "musou": 8.7
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 2178,
+   "poise": 0,
+   "state": "stagger",
+   "atk": null
+  }
+ ],
+ "warn": [],
+ "warnOn": "0",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": true,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": [
+  "672",
+  "150"
+ ],
+ "state": "stagger",
+ "mult": 1.5,
+ "breakT": 120,
+ "stT": 30
+}

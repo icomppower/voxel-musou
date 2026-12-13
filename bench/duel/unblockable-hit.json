@@ -1,0 +1,35 @@
+{
+ "frame": 420,
+ "hero": {
+  "hp": 312,
+  "state": "hurt",
+  "musou": 13.2
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 672,
+   "state": "attack",
+   "atk": {
+    "id": "storm",
+    "t": 60,
+    "w": 56
+   }
+  }
+ ],
+ "warn": [],
+ "warnOn": "0",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": [],
+ "hpLost": 30,
+ "guards": 0
+}

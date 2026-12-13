@@ -5,9 +5,10 @@
 import { npcKit } from './kit.js';
 import * as SWORD from './sword.js';
 import * as POLEARM from './polearm.js';
-import { DEF as CAOCAO } from './caocao.js';
-import { DEF as ZHANGLIAO } from './zhangliao.js';
-import { DEF as XIAHOUYUAN } from './xiahouyuan.js';
+import { DEF as CAOCAO, BOSS as CAOCAO_BOSS } from './caocao.js';
+import { DEF as ZHANGLIAO, BOSS as ZHANGLIAO_BOSS } from './zhangliao.js';
+import { DEF as XIAHOUYUAN, BOSS as XIAHOUYUAN_BOSS } from './xiahouyuan.js';
+import { DEF as ZHANGHE, BOSS as ZHANGHE_BOSS, dressed } from './zhanghe.js';
 
 const PORTRAITS = {
   caocao: {
@@ -91,7 +92,10 @@ const PORTRAITS = {
 };
 
 export const NPCS = {
-  caocao: { id: 'caocao', name: { zh: '曹操', en: 'Cao Cao' }, courtesy: { zh: '孟德', en: 'Mengde' }, seal: '奸雄', portrait: PORTRAITS.caocao, kit: npcKit(CAOCAO, SWORD) },
-  zhangliao: { id: 'zhangliao', name: { zh: '張遼', en: 'Zhang Liao' }, courtesy: { zh: '文遠', en: 'Wenyuan' }, seal: '雁門', portrait: PORTRAITS.zhangliao, kit: npcKit(ZHANGLIAO, POLEARM) },
-  xiahouyuan: { id: 'xiahouyuan', name: { zh: '夏侯淵', en: 'Xiahou Yuan' }, courtesy: { zh: '妙才', en: 'Miaocai' }, seal: '虎步', portrait: PORTRAITS.xiahouyuan, kit: npcKit(XIAHOUYUAN, POLEARM) },
+  caocao: { id: 'caocao', name: { zh: '曹操', en: 'Cao Cao' }, courtesy: { zh: '孟德', en: 'Mengde' }, seal: '奸雄', portrait: PORTRAITS.caocao, kit: npcKit(CAOCAO, SWORD, CAOCAO_BOSS) },
+  zhangliao: { id: 'zhangliao', name: { zh: '張遼', en: 'Zhang Liao' }, courtesy: { zh: '文遠', en: 'Wenyuan' }, seal: '雁門', portrait: PORTRAITS.zhangliao, kit: npcKit(ZHANGLIAO, POLEARM, ZHANGLIAO_BOSS) },
+  xiahouyuan: { id: 'xiahouyuan', name: { zh: '夏侯淵', en: 'Xiahou Yuan' }, courtesy: { zh: '妙才', en: 'Miaocai' }, seal: '虎步', portrait: PORTRAITS.xiahouyuan, kit: npcKit(XIAHOUYUAN, POLEARM, XIAHOUYUAN_BOSS) },
+  zhanghe: { id: 'zhanghe', name: { zh: '張郃', en: 'Zhang He' }, courtesy: { zh: '儁乂', en: 'Junyi' }, seal: '巧變',
+    portrait: { face: PORTRAITS.zhangliao.face, pal: { ...PORTRAITS.zhangliao.pal, W: '#d8d0f0', w: '#8a78a8', I: '#28283a', i: '#6a5a80' } }, kit: npcKit(ZHANGHE, POLEARM, ZHANGHE_BOSS) },
 };
+NPCS.zhanghe.kit.secondary = dressed(NPCS.zhanghe.kit.secondary);   // his chains (plume, cape) in his colours too

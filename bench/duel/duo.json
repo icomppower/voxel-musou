@@ -1,0 +1,48 @@
+{
+ "frame": 374,
+ "hero": {
+  "hp": 340,
+  "state": "idle",
+  "musou": 9
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 512,
+   "state": "attack",
+   "atk": {
+    "id": "sweep",
+    "t": 14,
+    "w": 32
+   }
+  },
+  {
+   "key": "duo1",
+   "hp": 3000,
+   "poise": 512,
+   "state": "move",
+   "atk": null
+  }
+ ],
+ "warn": [
+  "虎步迴旋 0.3 Tiger-Step Whirl · 退出圈外 Back out of the circle"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "夏侯淵",
+   "tint": "#ffb52e",
+   "broken": false,
+   "rage": false
+  },
+  {
+   "name": "張郃",
+   "tint": "#e3a8ff",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": []
+}

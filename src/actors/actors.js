@@ -23,7 +23,8 @@
 // Roles
 //   boss  foe. Chases the hero and swings telegraphed attacks from data (attacks[] below): the warning decal on the ground
 //         IS the hitbox and fills over the wind-up (sim frames, so it holds through hitstop). He never flinches, but
-//         poise (dmg × 1.6 heavy × 0.5 Musou) breaks into a stagger (the swing is cancelled, free hits). Enraged under
+//         poise (dmg × 1.6 heavy × 0.5 Musou) breaks into 崩勢 (the swing is cancelled; DUEL.breakT sf of free hits at
+//         × DUEL.breakK, then the poise refills; a parry takes half of it at once: hero/guard.js). Enraged under
 //         ACTOR.rage HP: wind-ups × rageK, shorter pauses. At retreatAt he breaks off and runs (actor:retreat), at 0 HP he
 //         falls (actor:down); either counts as the hero's KO. Blows × game.diff.dmg on the hero (i-frames after one even
 //         through armour: hero.hurt), and they throw the Shu soldiers caught in them (combat.npcStrike). A kit with a
@@ -41,8 +42,11 @@
 //   (state 'gone'); another order calls him back until then.
 // States: idle | move | attack | stagger | down | retreat | gone.
 //
-// attacks[] = { id, clip, t0, t1, f, win, windup, active, recover (frames), dmg, shape: 'circle' | 'lane' | 'leap', r | w + len,
-//   every, lunge, h, range: [min, max] (hero distance it is picked at), weight }
+// attacks[] = { id, clip, t0, t1, f, win, windup, active, recover (frames), dmg, shape: 'circle' | 'lane' | 'leap' | 'rays' | 'ring',
+//   r | w + len | n + w + len | r0 + r1, every, lunge, h, range: [min, max] (hero distance it is picked at), weight,
+//   name {zh, en}, hint {zh, en} (the HUD warning banner), unblockable (guard and parry fail: red edge, 「不可擋」) }
+//   · rays: n spokes w wide and len long round where he stands, the first along his facing (the gaps are safe) ·
+//     ring: the band between r0 and r1 round him (hugging him is safe). Both hit like a circle (every `every` frames).
 //   · circle: r round where he stands · lane: w × len ahead of where he stood, swept by a lunge of `lunge` m over the active
 //     phase (the reach grows with it) · leap: onto where the hero stood (≤ len m off), an `h` m hop over the active phase, r
 //     round the landing. circle / lane hit every `every` frames of the active phase (its first frame included), a leap once
@@ -62,6 +66,8 @@ import { moveClip, lungeAt } from '../hero/moveset.js';
 import { cadence, LOCO } from '../hero/locomotion.js';
 import { ST, CROWD, wrap } from '../crowd/crowd.js';
 import { inShapeAt } from '../combat/combat.js';
+import { guardBoss } from '../hero/guard.js';
+import { DUEL } from './duel.js';
 
 const DT = 1 / 60;
 export const ACTOR = {
@@ -99,11 +105,31 @@ function prepAttacks(kit, list) {
       A.m = m; A.map = [(d.t0 ?? 0) * F, fa, fb, d.t1 != null ? d.t1 * F : Math.min(F, fb + d.recover)];
     } else if (!kit.clips[d.clip]) console.warn(`actors: attack '${d.id}' has no clip '${d.clip}' in its kit`);
     const leap = d.shape === 'leap';
-    A.spec = { shape: d.shape === 'lane' ? 'line' : 'circle', range: d.r || 0, len: d.len || 0, width: d.w || 0, dmg: d.dmg,
+    A.spec = { shape: d.shape === 'lane' || d.shape === 'rays' ? 'line' : 'circle', range: d.r || d.r1 || 0, len: d.len || 0, width: d.w || 0, dmg: d.dmg,
       kb: leap ? 'launch' : 'blow', force: leap ? 4 : 10, lift: leap ? 9 : 5, heavy: true };
     return A;
   });
 }
+/** Is the point (x, z) inside attack D's hitbox cast from (ox, oz) facing yaw? reach: a lane's length right now (it grows
+ *  with the lunge). The warning decal (actors/view.js) draws exactly this test. */
+export function inAttack(D, ox, oz, yaw, x, z, reach = D.len) {
+  const dx = x - ox, dz = z - oz, d2 = dx * dx + dz * dz;
+  if (D.shape === 'ring') return d2 >= D.r0 * D.r0 && d2 <= D.r1 * D.r1;
+  if (D.shape === 'lane' || D.shape === 'rays') {
+    const n = D.shape === 'rays' ? D.n : 1;
+    for (let i = 0; i < n; i++) {
+      const a = yaw + i * 2 * Math.PI / n, sn = Math.sin(a), cs = Math.cos(a), lz = dx * sn + dz * cs, lx = dx * cs - dz * sn;
+      if (lz >= 0 && lz <= reach && Math.abs(lx) <= D.w / 2) return true;
+    }
+    return false;
+  }
+  return d2 <= D.r * D.r;
+}
+/** Sim frames from attack k's start to its first active frame (a leap: its landing) — the blow the warning counts down to. */
+export const strikeFrame = (k) => (k.A.shape === 'leap' ? k.w + k.a : k.w + 1);
+/** Default boss tint (kit.tint / def.tint override it): the decal, banner, bar accent and floating tag. */
+export const TINT = 0xf2b24a;
+
 /** Move frame of attack frame t: wind-up → [m0, fa], active → [fa, fb], recovery → [fb, m1]. */
 function moveFrame([m0, fa, fb, m1], k, t) {
   const E = k.w + k.a;
@@ -119,7 +145,15 @@ export function createActors(game) {
   const turn = (a, yaw, rate) => { const d = wrap(yaw - a.yaw), m = rate * DT; a.yaw += Math.max(-m, Math.min(m, d)); };
   const go = (a, yaw, sp) => { a.x += Math.sin(yaw) * sp * DT; a.z += Math.cos(yaw) * sp * DT; a.speed = sp; };
 
-  A.reset = () => { A.list.length = 0; byKey.clear(); keys = 0; };
+  // Two officers at once (officer duels): the attack token. tok.who = the boss who may attack; the other stalks. wait =
+  // sf before the next attack may start (the hand-over pause); idle = sf the holder has gone without attacking;
+  // pincerT = sf to the next pincer (上級 / 修羅); pincers = how many this battle (checks).
+  const tok = A.tok = { who: null, wait: 0, idle: 0, pincerT: DUEL.pincer, pincers: 0 };
+  A.reset = () => { A.list.length = 0; byKey.clear(); keys = 0; Object.assign(tok, { who: null, wait: 0, idle: 0, pincerT: DUEL.pincer, pincers: 0 }); };
+  /** Enraged: under ACTOR.rage HP, or his partner has fallen / broken off. */
+  const raged = A.raged = (a) => a.enraged || a.hp < a.hpMax * ACTOR.rage;
+  /** The other boss fighting the hero beside a (join mode, on his feet), or null: with one, the attack token applies. */
+  const partner = (a) => { for (const b of A.list) if (b !== a && A.foe(b) && b.mode === 'join') return b; return null; };
   A.get = (key) => byKey.get(key) || null;
   A.foe = (a) => a.isFoe && !a.invuln && a.state !== 'down' && a.state !== 'retreat' && a.state !== 'gone';
   A.nearestFoe = (x, z, maxR, yaw = 0, cone = Math.PI) => {
@@ -133,22 +167,34 @@ export function createActors(game) {
     return best;
   };
 
+  /** Render-side read: is (x, z) inside a boss warning that is winding up or striking right now? (vfx.js dims the hit
+   *  sparks / debris there so the decal stays readable.) */
+  A.inWarning = (x, z) => {
+    for (const a of A.list) {
+      const k = a.atk;
+      if (!k || !a.isFoe || k.t > k.w + k.a) continue;
+      const leap = k.A.shape === 'leap';
+      if (inAttack(k.A, leap ? k.tx : k.x, leap ? k.tz : k.z, k.yaw, x, z)) return true;
+    }
+    return false;
+  };
+
   A.spawn = (key, d = {}) => {
     const old = byKey.get(key);
     if (old) A.list.splice(A.list.indexOf(old), 1);
     const ch = typeof d.kit === 'string' ? CHARS[d.kit] || NPCS[d.kit] : null, kit = ch ? ch.kit : d.kit || CHARS.zhaoyun.kit;
     const role = d.role || 'ally', foe = role === 'boss', h = game.hero;
     const at = Array.isArray(d.at) ? d.at : d.at ? [d.at.x, d.at.z] : [h.x, h.z + 6], [x, z] = clampWalk(at[0], at[1]);
-    const hp = Math.round((d.hp ?? (foe ? ACTOR.hp : ACTOR.allyHp)) * (foe ? game.diff.officerHp : 1)), poise = d.poise ?? kit.bossPoise ?? ACTOR.poise;   // (kit.bossPoise: the kit's boss profile)
+    const hp = Math.round((d.hp ?? (foe ? ACTOR.hp : ACTOR.allyHp)) * (foe ? game.diff.officerHp : 1)), poise = Math.round((d.poise ?? kit.bossPoise ?? ACTOR.poise) * DUEL.poiseK);   // (kit.bossPoise: the kit's boss profile)
     const a = {
       id: ++ids, key, role, isFoe: foe, kit, char: ch, intro: d.intro || null,
-      name: d.name || (ch ? ch.name : { zh: '敵將', en: 'OFFICER' }), seal: d.seal ?? (ch ? ch.seal : '將'),
+      name: d.name || (ch ? ch.name : { zh: '敵將', en: 'OFFICER' }), seal: d.seal ?? (ch ? ch.seal : '將'), tint: d.tint ?? kit.tint ?? TINT,
       scale: d.scale ?? (foe ? 1.15 : 1), x, z, y: 0, yaw: d.yaw ?? Math.atan2(h.x - x, h.z - z),
       hp, hpMax: hp, poise, poiseMax: poise, retreatAt: d.retreatAt || 0, invuln: d.invuln ?? !foe, dead: false,
       state: 'idle', stT: 0, mode: foe ? 'join' : 'follow', hx: x, hz: z, rx: x, rz: z, far: false,
       attacks: foe ? prepAttacks(kit, d.attacks || kit.bossAttacks || SPEAR) : null, atk: null, taunt: foe && kit.clips.taunt ? ACTOR.taunt : 0, seq: 0, pause: 0, cd: foe ? ACTOR.intro : 0,
       move: null, moveT: 0, moveSeq: 0, keyBase: 0, str: 0, tgt: -1, tgtA: null,
-      speed: 0, phase: 0, flash: 0, lastHit: -1, chipKey: -1,
+      speed: 0, phase: 0, flash: 0, lastHit: -1, chipKey: -1, counterT: 0, breakT: 0, enraged: false,
       anim: { id: 'idle', t: 0, k: 0, seq: -2, mv: null, mt: 0 },   // render reads: clip id, clip time, run speed share, blend seq
     };
     a.r = ACTOR.r * a.scale;
@@ -169,15 +215,25 @@ export function createActors(game) {
   };
 
   // ---- damage (combat.js)
+  /** Poise gone: the swing is cancelled and he staggers (free hits); it refills when he recovers. */
+  function breakPoise(a) {
+    a.poise = 0; a.atk = null; a.taunt = 0; a.y = 0; a.breakT = DUEL.breakT; set(a, 'stagger');
+    emit('actor:break', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, tint: a.tint });
+  }
   A.hurt = (a, dmg, heavy, musou) => {
+    const counter = a.counterT > 0;
+    if (counter) dmg *= DUEL.counterK;                               // guard.js: the opening after a parry
+    const broken = a.state === 'stagger' && a.breakT > 0;
+    if (broken) dmg *= DUEL.breakK;                                  // 崩勢: × 1.5 while his poise is broken
     a.hp = Math.max(0, a.hp - dmg); a.flash = heavy ? 12 : 7;
     const off = a.retreatAt && a.hp <= a.hpMax * a.retreatAt, fell = !off && a.hp <= 0;
     let stagger = false;
     if (!off && !fell && a.state !== 'stagger' && a.y < 0.3) {       // (never mid-leap: he would drop out of the air)
       a.poise -= dmg * (heavy ? 1.6 : 1) * (musou ? 0.5 : 1);
-      if (a.poise <= 0) { a.poise = a.poiseMax; a.atk = null; a.taunt = 0; set(a, 'stagger'); stagger = true; }
+      if (a.poise <= 0) { breakPoise(a); stagger = true; }
     }
-    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax });
+    emit('actor:hit', { key: a.key, x: a.x, y: a.y + 1.3 * a.scale, z: a.z, dmg, heavy, stagger, hp: a.hp / a.hpMax, counter, broken, tint: a.tint });
+    if (off || fell) for (const b of A.list) if (b !== a && A.foe(b) && b.mode === 'join' && a.mode === 'join' && !b.enraged) { b.enraged = true; emit('actor:enrage', { key: b.key, name: b.name }); }   // his partner enrages at once
     if (off) { a.hp = Math.max(1, a.hp); retreat(a, null, true); }
     else if (fell) { a.dead = true; a.atk = null; a.y = 0; set(a, 'down'); emit('actor:down', { key: a.key, x: a.x, z: a.z }); }
     return off || fell;
@@ -209,29 +265,47 @@ export function createActors(game) {
     for (const k of a.attacks) if (d >= k.range[0] && d <= k.range[1] && (r -= k.weight) < 0) return k;
     return null;
   }
-  function start(a, D) {
-    const h = game.hero, rage = a.hp < a.hpMax * ACTOR.rage;
+  function start(a, D, pincer = false) {
+    const h = game.hero, rage = raged(a);
     a.yaw = Math.atan2(h.x - a.x, h.z - a.z);
-    const k = { A: D, t: 0, w: Math.max(8, Math.round(D.windup * (rage ? ACTOR.rageK : 1))), a: D.active, r: D.recover, x: a.x, z: a.z,
+    const k = { A: D, t: 0, w: Math.max(8, Math.round(D.windup * (rage ? ACTOR.rageK : 1))) + (pincer ? DUEL.pincerWind : 0), pincer, a: D.active, r: D.recover, x: a.x, z: a.z,
       yaw: a.yaw, tx: a.x, tz: a.z, key: NPC_KEY + (keys = (keys + 64) % 5e8), seq: ++a.seq };
     if (D.shape === 'leap') {                                         // onto where the hero stands, ≤ len m
       const ex = h.x - a.x, ez = h.z - a.z, s = Math.min(1, D.len / (Math.hypot(ex, ez) || 1));
       [k.tx, k.tz] = clampWalk(a.x + ex * s, a.z + ez * s, 0.5);
     }
-    a.atk = k; set(a, 'attack');
+    a.atk = k; set(a, 'attack'); tok.idle = 0;
   }
+  /** Checks / bench: boss `key` starts attack `id` now, facing the hero (false if he has no such attack). */
+  A.force = (key, id) => {
+    const a = byKey.get(key), D = a?.attacks?.find((d) => d.id === id);
+    if (!D || a.dead) return false;
+    a.taunt = 0; a.cd = 0; a.pause = 0; start(a, D);
+    return true;
+  };
   /** One hit tick of the attack in progress: the hero (a point test against exactly the decal's shape), then the Shu
    *  soldiers in it. first: the attack's opening tick (actor:strike, the effects' cue). */
   function blow(a, k, first) {
     const D = k.A, h = game.hero, lane = D.shape === 'lane';
     const ox = D.shape === 'leap' ? k.tx : k.x, oz = D.shape === 'leap' ? k.tz : k.z, sn = Math.sin(k.yaw), cs = Math.cos(k.yaw);
-    const reach = lane ? Math.min(D.len, (a.x - k.x) * sn + (a.z - k.z) * cs + D.len - (D.lunge || 0)) : 0;
-    if (first) emit('actor:strike', { key: a.key, kind: D.shape, x: ox, z: oz, yaw: k.yaw, r: D.r || 0, len: D.len || 0, w: D.w || 0 });
-    const dx = h.x - ox, dz = h.z - oz, lz = dx * sn + dz * cs, lx = dx * cs - dz * sn;
-    const inside = lane ? lz >= 0 && lz <= reach && Math.abs(lx) <= D.w / 2 : dx * dx + dz * dz <= D.r * D.r;
-    if (inside && h.y < 1.2) h.hurt(Math.round(D.dmg * game.diff.dmg), lane ? a.x : ox, lane ? a.z : oz, true, ACTOR.heroIF);
+    const reach = lane ? Math.min(D.len, (a.x - k.x) * sn + (a.z - k.z) * cs + D.len - (D.lunge || 0)) : D.len;
+    if (first) emit('actor:strike', { key: a.key, kind: D.shape === 'ring' ? 'circle' : D.shape === 'rays' ? 'lane' : D.shape, x: ox, z: oz, yaw: k.yaw,
+      r: D.r || D.r1 || 0, len: D.len || 0, w: D.w || 0, n: D.shape === 'rays' ? D.n : 1 });
+    const inside = inAttack(D, ox, oz, k.yaw, h.x, h.z, reach);
+    if (inside && h.y < 1.2 && !k.parried) {
+      // guard.js: a guarding hero parries it (the attack is cancelled: he drops into his recovery, poise − half), blocks
+      // it (chip on the first tick), or — unblockable / from behind / no guard — takes it
+      const dmg = Math.round(D.dmg * game.diff.dmg), fx = lane ? a.x : ox, fz = lane ? a.z : oz;
+      const g = h.iframes > 0 || h.state === 'dodge' || h.state === 'musou' ? null : guardBoss(h, game, a, k, D, dmg, fx, fz);
+      if (g === 'parry') {
+        k.parried = true; k.t = k.w + k.a; a.y = 0; a.counterT = DUEL.counter;
+        if (a.state !== 'stagger') { a.poise -= a.poiseMax * DUEL.parryPoise; if (a.poise <= 0) breakPoise(a); }
+      } else if (!g) h.hurt(dmg, fx, fz, true, ACTOR.heroIF, true);
+    }
+    if (k.parried) return;                                            // cancelled: the soldiers round him are spared too
     if (lane) D.spec.len = reach;
-    game.combat.npcStrike(D.spec, ox, oz, k.yaw, k.key, true);
+    if (D.shape === 'rays') for (let i = 0; i < D.n; i++) game.combat.npcStrike(D.spec, ox, oz, k.yaw + i * 2 * Math.PI / D.n, k.key, true);
+    else game.combat.npcStrike(D.spec, ox, oz, k.yaw, k.key, true);
   }
   function attack(a) {
     const k = a.atk, D = k.A, t = ++k.t, E = k.w + k.a;
@@ -246,13 +320,15 @@ export function createActors(game) {
       if (!D.every ? t === k.w + 1 : (t - k.w - 1) % D.every === 0) blow(a, k, t === k.w + 1);
     }
     if (t >= E + k.r) {
-      const p = a.hp < a.hpMax * ACTOR.rage ? ACTOR.ragePause : ACTOR.pause;
+      const p = raged(a) ? ACTOR.ragePause : ACTOR.pause;
       a.atk = null; set(a, 'idle'); a.pause = rng.int(p[0], p[1]);
+      const o = partner(a);                                           // two officers: the token goes over after a pause
+      if (o) { tok.who = o; tok.wait = a.pause + rng.int(DUEL.handover[0], DUEL.handover[1]); tok.idle = 0; }
     }
   }
   function boss(a) {
     if (a.state === 'attack') return attack(a);
-    if (a.state === 'stagger') { if (a.stT >= ACTOR.stagger) set(a, 'idle'); return; }
+    if (a.state === 'stagger') { if (a.stT >= a.breakT) { a.poise = a.poiseMax; a.breakT = 0; set(a, 'idle'); } return; }
     const h = game.hero, dx = h.x - a.x, dz = h.z - a.z, d = Math.hypot(dx, dz), face = Math.atan2(dx, dz);
     if (a.taunt > 0 && !h.dead) { a.taunt--; turn(a, face, ACTOR.turn); return; }
     if (a.cd > 0) a.cd--;
@@ -263,6 +339,25 @@ export function createActors(game) {
       return;
     }
     turn(a, face, ACTOR.turn);
+    // two officers at once: only the token's holder attacks; the other stalks at 6-9 m (strafing, a taunt now and then)
+    const o = partner(a);
+    if (o) {
+      if (!tok.who || tok.who === o && (!A.foe(o) || o.mode !== 'join')) tok.who = a;
+      if (tok.who !== a) {
+        if (a.pause > 0) a.pause--;
+        const [near, far] = DUEL.stalk, side = face + (a.id & 1 ? 1 : -1) * Math.PI / 2;
+        if (d < near) go(a, face + Math.PI, ACTOR.walk);              // backs off (still facing him)
+        else if (d > far) go(a, a.yaw, d > far + 3 ? ACTOR.run : ACTOR.walk);
+        else go(a, side, 1.4);
+        if (a.kit.clips.taunt && d >= near && d <= far && a.stT % 360 === 240) a.taunt = 50;
+        return;
+      }
+      if (o.state === 'attack' || tok.wait > 0) {                     // his partner is still swinging / the hand-over pause
+        if (a.pause > 0) a.pause--;
+        if (d > 3.2) go(a, a.yaw, d > 8 ? ACTOR.run : ACTOR.walk); else go(a, face + (a.seq & 1 ? 1 : -1) * Math.PI / 2, 1.4);
+        return;
+      }
+    }
     if (a.pause > 0) { a.pause--; go(a, face + (a.seq & 1 ? 1 : -1) * Math.PI / 2, 1.4); }   // circles him between attacks
     else if (d > 3.2) go(a, a.yaw, d > 8 ? ACTOR.run : ACTOR.walk);
     if (!a.cd && !a.pause) {
@@ -400,12 +495,40 @@ export function createActors(game) {
     } else { an.id = 'idle'; an.t = (game.frame % 150) / 150; an.seq = -2; }
   }
 
+  /** Pincer (上級 / 修羅, two officers): both telegraph together, + DUEL.pincerWind sf of wind-up, with shapes that leave a
+   *  safe answer — the nearer one his ring / rays / circle round himself, the other a lane at the hero. */
+  function pincer() {
+    const f = A.list.filter((a) => A.foe(a) && a.mode === 'join');
+    if (f.length !== 2 || game.hero.dead || !DUEL.pincerTiers.includes(game.diff.id)) return;
+    if (--tok.pincerT > 0) return;
+    const h = game.hero, dist = (a) => Math.hypot(a.x - h.x, a.z - h.z);
+    if (f.some((a) => a.state !== 'idle' && a.state !== 'move' || a.taunt > 0 || a.cd > 0 || dist(a) > 11)) return;   // waits for both to be free and close
+    const area = (a) => a.attacks.find((D) => !D.unblockable && D.shape === 'ring') || a.attacks.find((D) => !D.unblockable && D.shape === 'rays')
+      || a.attacks.find((D) => !D.unblockable && D.shape === 'circle');
+    const lane = (a) => a.attacks.find((D) => !D.unblockable && D.shape === 'lane' && dist(a) <= D.len);
+    f.sort((a, b) => dist(a) - dist(b));
+    let [p, q] = f;                                                    // p: the area round himself, q: the lane
+    if (!area(p) || !lane(q)) [p, q] = [q, p];
+    if (!area(p) || !lane(q)) return;
+    start(p, area(p), true); start(q, lane(q), true);
+    tok.pincerT = DUEL.pincer + rng.int(-120, 120); tok.pincers++; tok.who = q; tok.wait = 0; tok.idle = 0;
+    emit('actor:pincer', { keys: [p.key, q.key] });
+  }
+
   A.step = () => {
     for (const a of A.list) if (a.flash > 0) a.flash--;
     if (game.freeze > 0) return;                                        // Musou activation: the field holds still
+    if (!(game.hitstop > 0)) {
+      if (tok.wait > 0) tok.wait--;
+      // the holder who cannot get a swing in for 5 s (staggered, out of range, called off) hands the token on
+      const w = tok.who;
+      if (w && (!A.foe(w) || w.mode !== 'join' || w.state === 'stagger' || ++tok.idle > 300)) { tok.who = partner(w) || null; tok.idle = 0; }
+      pincer();
+    }
     for (const a of A.list) {
       if (a.state === 'gone' || (a.isFoe && game.hitstop > 0)) continue;
       a.stT++; a.speed = 0;
+      if (a.counterT > 0) a.counterT--;
       if (a.state === 'retreat') runOff(a);
       else if (a.state === 'down') { if (a.stT > ACTOR.downGone) set(a, 'gone'); }
       else if (a.isFoe) boss(a);

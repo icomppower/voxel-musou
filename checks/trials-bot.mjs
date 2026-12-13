@@ -3,9 +3,11 @@
 // KOs, HP, invulnerability or damage modifiers. Chase foes / guard the bridge, mash N1→N3→C4 (bow: N1→N5→C6),
 // and spend a ready Musou while foes are near. Guard six metres ahead of the bridge point; turn through attack
 // input. --dodge adds telegraph-driven boss rolls; --air adds jump/air strings for a separate skilled probe.
+// --parry guard-taps each boss blow on its first active frame and rolls the unblockables (officer duels).
 // No renderer/camera shake.
 // One JSON record per run (seed, inputs policy, stage thresholds, end stats, damage and event timeline).
 // --baseline restores the submitted estimates in memory, so before/after use identical input policy and director.
+import { bossPolicy } from './lib/policy.mjs';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(id, context, next) {
@@ -35,7 +37,8 @@ function run(C, char, diff, seed) {
   world.loadMap(MAPS[C.CH.map]); rng.seed(seed);
   const start = { ...world.spawnPoint('trial'), ...C.CH.start };
   const game = { mode: 'trial', frame: 0, freeze: 0, hitstop: 0, cam: { yaw: start.yaw }, diff, army: armyPair(C.CH.army) };
-  let end = null, damage = 0, lowestHP = 400, lowestDefend = 1, musous = 0, heals = 0, dodges = 0;
+  let end = null, damage = 0, lowestHP = 400, lowestDefend = 1, musous = 0, heals = 0, dodges = 0, parries = 0, guards = 0;
+  const policy = process.argv.includes('--parry') ? bossPolicy({ dodge: false, parry: true }) : null;
   const timeline = [], snapshots = [];
   const [, off] = collect(() => {
     game.hero = createHero(game); game.hero.reset({ ...start, char: CHARS[char] });
@@ -48,7 +51,7 @@ function run(C, char, diff, seed) {
     on('hero:hurt', (e) => { damage += e.dmg; });
     on('musou:start', () => { musous++; });
     on('pickup', (e) => { heals += e.heal; });
-    on('dodge', () => { dodges++; });
+    on('dodge', () => { dodges++; }); on('parry', () => { parries++; }); on('guard', (e) => { if (e.boss) guards++; });
     for (const event of ['story:objective', 'story:banner', 'actor:spawn', 'actor:down']) on(event, (e) => {
       timeline.push({ frame: game.frame, event, ...e });
     });
@@ -85,8 +88,11 @@ function run(C, char, diff, seed) {
       const my = Math.sin(game.cam.yaw) * dx + Math.cos(game.cam.yaw) * dz;
       const branch = ranged ? 'n5' : 'n3';
       const jump = process.argv.includes('--air') && nearest < 18 && h.grounded && !h.move && h.state !== 'musou' && h.state !== 'dodge';
-      h.step({ mx, my, held: {}, pressed: { jump, dodge, attack: press && !evading && !jump && h.move !== branch, charge: press && !evading && !jump && h.move === branch,
-        musou: nearest < 13 && game.frame % 5 === 0 && game.musou.ready() } });
+      const inp = { mx, my, held: {}, pressed: { jump, dodge, attack: press && !evading && !jump && h.move !== branch, charge: press && !evading && !jump && h.move === branch,
+        musou: nearest < 13 && game.frame % 5 === 0 && game.musou.ready() } };
+      // --parry: guard-tap the blow's first active frame, roll the unblockables (checks/lib/policy.mjs)
+      if (policy) policy(game, inp, boss, (wx, wz) => { inp.mx = -Math.cos(game.cam.yaw) * wx + Math.sin(game.cam.yaw) * wz; inp.my = Math.sin(game.cam.yaw) * wx + Math.cos(game.cam.yaw) * wz; });
+      h.step(inp);
       game.combat.step(); c.step(); game.actors.step(); game.pickups.step(); game.musou.step(); s.step(); game.frame++;
       lowestHP = Math.min(lowestHP, h.hp);
       if (s.defend) lowestDefend = Math.min(lowestDefend, s.defend.f);
@@ -99,7 +105,7 @@ function run(C, char, diff, seed) {
         bosses: C.BEATS.flatMap((b) => Object.entries(b.actors || {}).map(([key, a]) => ({ key, hp: a.hp, poise: a.poise ?? null }))), heal: C.BEATS.map((b) => b.heal ?? 0) },
       win: end?.win ?? null, seconds: +(game.frame / 60).toFixed(2), stats: end?.stats ?? game.story.stats(), damage,
       damageFraction: +(damage / game.hero.hpMax).toFixed(3), hp: game.hero.hp, lowestHP, lowestDefend: +lowestDefend.toFixed(3),
-      musous, dodges, pickupHeal: heals, reason: end?.reason ?? null, timeline, snapshots };
+      musous, dodges, parries, guards, pickupHeal: heals, reason: end?.reason ?? null, timeline, snapshots };
     console.log(JSON.stringify(result));
     return result;
   } finally { off(); }

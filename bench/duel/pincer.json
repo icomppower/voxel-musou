@@ -1,0 +1,54 @@
+{
+ "frame": 382,
+ "hero": {
+  "hp": 310,
+  "state": "idle",
+  "musou": 13.5
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 4200,
+   "poise": 512,
+   "state": "attack",
+   "atk": {
+    "id": "sweep",
+    "t": 22,
+    "w": 42
+   }
+  },
+  {
+   "key": "duo1",
+   "hp": 4200,
+   "poise": 512,
+   "state": "attack",
+   "atk": {
+    "id": "charge",
+    "t": 22,
+    "w": 36
+   }
+  }
+ ],
+ "warn": [
+  "夾擊 穿營直進・虎步迴旋 0.3 Pincer: Camp Breaker + Tiger-Step Whirl · 找出兩者皆空之處 Find the spot both leave open"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "夏侯淵",
+   "tint": "#ffb52e",
+   "broken": false,
+   "rage": false
+  },
+  {
+   "name": "張郃",
+   "tint": "#e3a8ff",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": [],
+ "pincers": 1,
+ "diff": "hard"
+}

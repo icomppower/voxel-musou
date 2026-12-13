@@ -9,6 +9,8 @@
 // (over the crimson cape) on a leather strap crossing his chest, a crimson quiver of fletched arrows on his right hip.
 // Weapon: a 大刀 great blade — dark-red lacquered shaft banded in gold, a gold beast-mouth collar biting the root of a
 // broad curved single-edged blade (edge on the local −X side, a barbed back spike on +X), a crimson tassel under it.
+import { attacks as POLEARM } from './polearm.js';
+import { named } from '../../actors/duel.js';
 import { vox, B, P, md, mirX, lamellar } from '../../hero/model.js';
 import { hash01 } from '../../core/rng.js';
 import { FV, glove, bracer, boot, symH } from '../parts.js';
@@ -267,4 +269,14 @@ export const DEF = {
     }
     return out;
   },
+};
+
+// Boss profile (kit.js `boss`): the duel tint, the weapon class's attacks under his own names, his own extra attack.
+export const BOSS = {
+  tint: 0xffb52e,                                  // amber-gold (clear of 魏's red and the unblockable red)
+  attacks: named(POLEARM, { sweep: ['虎步迴旋', 'Tiger-Step Whirl'], chop: ['斷嶺重劈', 'Ridge Cleaver'], charge: ['疾行破陣', 'Swift Ram'], leap: ['躍陣摧鋒', 'Leaping Strike'] }, [
+    // the bow-moon band: a wide ring round him, unblockable, his longest tell — step in close or get clear
+    { id: 'moon', clip: 'sweep', windup: 54, active: 20, recover: 32, every: 10, dmg: 40, shape: 'ring', r0: 2.4, r1: 7.5, range: [2.5, 8], weight: 1.5,
+      unblockable: true, name: { zh: '弓月環擊', en: 'Bow-Moon Ring' } },
+  ]),
 };

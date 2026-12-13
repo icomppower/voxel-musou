@@ -16,8 +16,10 @@
 // Styles live in index.html (#hud ...). Sizes are rem, and 1rem = 1/72 of the viewport height (10 px at 720p).
 import { Vector3 } from 'three';
 import { on } from '../core/events.js';
+import { createDmgNums } from './dmgnum.js';
 import { ST } from '../crowd/crowd.js';
-import { ACTOR } from '../actors/actors.js';
+import { ACTOR, strikeFrame } from '../actors/actors.js';
+import { HINTS, UNBLOCK } from '../actors/duel.js';
 import { NPCS } from '../chars/npc/index.js';
 import { ground, zoneAt, GATES, MAP, TERRAIN as G, ROUTE, WATER, walkIn, openWater, waterPoint } from '../world/map.js';
 import { CHARS, paintPortrait } from '../chars/index.js';
@@ -82,7 +84,10 @@ export function createHud(root, game, camera) {
       <div class="sub"></div>
       <div class="keys"></div></div>
     <div class="h-target"><i class="seal">將</i><b></b><span></span><div class="bar"><em></em><i></i></div><strong>擊破</strong></div>
-    <div class="h-boss"><div class="nm"><b></b><i class="seal"></i><span></span></div><div class="bar bhp"><em></em><i></i></div><div class="bar bpo"><i></i></div></div>
+    <div class="h-bosses">${'<div class="h-boss"><div class="nm"><b></b><i class="seal"></i><span></span><u class="brk">崩勢 ×1.5</u></div><div class="bar bhp"><em></em><i></i><s></s></div><div class="bar bpo"><i></i></div></div>'.repeat(2)}</div>
+    <div class="h-warn">${'<div class="w"><i class="ub"></i><b></b><em></em><small></small></div>'.repeat(2)}</div>
+    <div class="h-parry"><b></b><small></small></div>
+    <div class="h-dmg"></div>
     <div class="h-map"><div class="morale"><i></i><span></span><span></span></div><canvas width="200" height="200"></canvas><i class="seal">${MAP.name.zh}</i></div>
     <div class="h-offs">${'<div class="off"><i class="ld"></i><div class="mk">▼▼</div><div class="bd"><b></b><span></span><div class="bar"><em></em><i></i></div></div></div>'.repeat(nOff + nAct)}</div>
     <div class="h-chain"><div class="num"><b class="dig" data-t="0"><span>0</span></b><u></u><u></u><u></u></div><small><em>連擊</em>CHAIN</small></div>
@@ -112,17 +117,26 @@ export function createHud(root, game, camera) {
   const mapCv = $('.h-map canvas'), map = mapCv.getContext('2d');
   const offName = (i) => game.crowd.offName[i - game.crowd.grunts] || { zh: '敵將', en: 'OFFICER' };
   const cap = (en) => en.replace(/\b(\w)(\w*)/g, (m, a, b) => a + b.toLowerCase());
-  const boss = $('.h-boss'), bossB = $('.h-boss b'), bossSeal = $('.h-boss .seal'), bossS = $('.h-boss span');
-  const bossI = $('.h-boss .bhp i'), bossE = $('.h-boss .bhp em'), bossP = $('.h-boss .bpo i');
+  // officer duels: up to two boss bars (spawn order, each in its boss's tint), the warning banner under them
+  const boss = $('.h-bosses'), q = (el, sel) => el.querySelector(sel);
+  const bars = [...root.querySelectorAll('.h-boss')].map((el) => ({ el, b: q(el, 'b'), seal: q(el, '.seal'), s: q(el, 'span'), i: q(el, '.bhp i'),
+    e: q(el, '.bhp em'), p: q(el, '.bpo i'), a: null, lag: 1 }));
+  const warnEl = $('.h-warn'), warns = [...root.querySelectorAll('.h-warn .w')].map((el) => ({ el, ub: q(el, '.ub'), b: q(el, 'b'), t: q(el, 'em'), s: q(el, 'small') }));
+  const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
+  const parryEl = $('.h-parry');
+  $('.h-parry b').textContent = '格開'; $('.h-parry small').textContent = 'PARRIED';
 
   // ---- event-driven state (frames are sim frames), rebuilt on every 'scenario' (game.frame restarts at 0)
   const S = {};
+  const dmgNums = createDmgNums($('.h-dmg'), game, camera);
   const reset = () => {
+    dmgNums.reset();
     Object.assign(S, {
       lastCombo: 0, shownChain: 0, chainF: -99, chainQ: [], ghostN: 0, shownKo: 0, koF: -99, mile: 0, mileQ: 0, mileF: -99, busyF: -99,
       lagHp: 1, lastF: 0, hurtF: -99, actF: 0, band: null, bandQ: [], dlg: null, waveF: -999, allyF: -999, tgt: -1, tgtF: -999, tgtKoF: -999,
       musouF: -999, musouEnd: -999, waves: [], introCut: 0, obj: null, zone: null, defLag: 1,
-      boss: null, bossLag: 1, bossF: -999,                          // boss bar: the actor shown, its lag chunk, last hit frame
+      hitF: {}, goneF: {},                                          // boss bars: last hit frame / frame he fell or broke off, per actor key
+      parryF: -999, warnN: {}, warnSeq: {},                                        // warning banner: times each attack was announced this battle, the attack seq last counted
     });
     text($('.h-map .seal'), MAP.name.zh);                             // the loaded map (main.js world.load before 'scenario')
     const { foe, ally } = game.army;                                  // armies: morale glyphs, bar colours (index.html vars)
@@ -135,7 +149,7 @@ export function createHud(root, game, camera) {
     // keys row from the kit: an aim mode (kit.moves.aim, 黃忠) puts hold-K aim first, before the charge
     $('.h-intro .keys').innerHTML = `<kbd>WASD</kbd> 移動 move · <kbd>J</kbd> 攻擊 attack · ${ch.kit.moves.aim
       ? '<kbd>K</kbd> 長按瞄準 hold to aim · 連擊中 蓄力 mid-combo charge' : '<kbd>K</kbd> 蓄力 charge'}<br>
-      <kbd>Space</kbd> 跳躍 jump · <kbd>L</kbd> 閃避 dodge · <kbd>I</kbd> 無雙 musou · <kbd>R</kbd> 鎖定 recenter · <kbd>H</kbd> 說明`;
+      <kbd>Space</kbd> 跳躍 jump · <kbd>L</kbd> 閃避 dodge · <kbd>U</kbd> 防禦 guard · <kbd>I</kbd> 無雙 musou · <kbd>R</kbd> 鎖定 recenter · <kbd>H</kbd> 說明`;
     paintPortrait($('.h-player canvas'), ch);
     for (const g of chainG) g.f = -99;
     for (const o of offs) o.lag = 1;
@@ -194,17 +208,20 @@ export function createHud(root, game, camera) {
   on('actor:spawn', (e) => {
     const { zh, en } = e.name;
     if (e.role === 'boss') {
-      S.boss = game.actors.get(e.key); S.bossLag = 1;
+      delete S.goneF[e.key];
       if (game.mode !== 'story') banner(e.intro ? e.intro.zh : `<em>${zh}</em> 出陣`, e.intro ? e.intro.en : `${cap(en)} takes the field!`, 200, true, 2);
     }
     else if (e.role === 'ally') banner(`<em>${zh}</em> 參戰`, `${cap(en)} joins the battle`, 150, false, 1);
   });
-  on('actor:hit', (e) => { S.boss = game.actors.get(e.key); S.bossF = S.actF = game.frame; });
+  on('actor:hit', (e) => { S.hitF[e.key] = S.actF = game.frame; });
+  on('actor:enrage', (e) => banner(`<em>${e.name.zh}</em> 激怒！`, `${cap(e.name.en)} is enraged!`, 130, false, 1));
+  on('parry', (e) => { S.parryF = S.actF = game.frame; parryEl.style.setProperty('--tint', css(e.tint)); });
   on('actor:retreat', (e) => {
     const a = game.actors.get(e.key);
+    S.goneF[e.key] = game.frame;
     if (a && a.isFoe && game.mode !== 'story') banner(e.beaten ? `<em>${a.name.zh}</em> 敗走！` : `<em>${a.name.zh}</em> 撤退`, `${cap(a.name.en)} ${e.beaten ? 'is routed!' : 'withdraws'}`, e.beaten ? 220 : 150, e.beaten, e.beaten ? 2 : 1);
   });
-  on('actor:down', (e) => { const a = game.actors.get(e.key); if (a && game.mode !== 'story') banner(`敵將 <em>${a.name.zh}</em> 擊破！`, `${cap(a.name.en)} defeated!`, 220, true, 2); });
+  on('actor:down', (e) => { const a = game.actors.get(e.key); S.goneF[e.key] = game.frame; if (a && game.mode !== 'story') banner(`敵將 <em>${a.name.zh}</em> 擊破！`, `${cap(a.name.en)} defeated!`, 220, true, 2); });
   addEventListener('keydown', (e) => { if (e.code === 'KeyH') showKeys = !(showKeys ?? true); });
 
   const set = (el, prop, v) => { if (el.style[prop] !== v) el.style[prop] = v; };
@@ -219,6 +236,7 @@ export function createHud(root, game, camera) {
       const h = game.hero, f = game.frame, c = game.crowd, { foe, ally } = game.army;
       const W = root.clientWidth, H = root.clientHeight;
       const df = Math.max(0, f - S.lastF); S.lastF = f;
+      dmgNums.update(W, H);
       const inMusou = h.state === 'musou';
 
       // intro card (title + controls): first 3.5 s of a scenario; H toggles the controls back
@@ -383,23 +401,74 @@ export function createHud(root, game, camera) {
       // boss bar (actors lane, top, left of the minimap): the foe actor last struck, else the first one standing; held 2.5 s after he
       // falls / breaks off. HP (white lag chunk drains 1/3 s after a hit) over the poise bar; pulses red while enraged.
       // Hidden in the Musou cut, stepped back under the KO milestone (as the tags).
-      let ba = S.boss;
-      if (!ba || ba.state === 'gone' || (ba.dead && f - S.bossF > 150)) {
-        ba = null;
-        for (const a of game.actors.list) if (game.actors.foe(a)) { ba = S.boss = a; S.bossLag = a.hp / a.hpMax; break; }
+      // Officer duels: every foe actor on the field gets a bar, in spawn order (two at most, side by side), in his tint.
+      const foes = [];
+      for (const a of game.actors.list) {
+        if (!a.isFoe || a.state === 'gone' || foes.length >= bars.length) continue;
+        if ((a.dead || a.state === 'retreat') && f - (S.goneF[a.key] ?? f) > 150) continue;
+        foes.push(a);
       }
+      const ba = foes[0] || null;
       set(boss, 'opacity', ba && !inMusou ? (mt < 19 ? '0.3' : '1') : '0');
-      if (ba) {
-        text(bossB, ba.name.zh); text(bossSeal, ba.seal); text(bossS, ba.name.en.toUpperCase());
-        const k = clamp01(ba.hp / ba.hpMax);
-        if (f - S.bossF >= 20) S.bossLag = Math.max(k, S.bossLag - 0.006 * df);
-        if (S.bossLag < k) S.bossLag = k;
-        set(bossI, 'transform', `scaleX(${k.toFixed(4)})`); set(bossE, 'transform', `scaleX(${S.bossLag.toFixed(4)})`);
-        set(bossP, 'transform', `scaleX(${clamp01(ba.poise / ba.poiseMax).toFixed(4)})`);
-        const rage = !ba.dead && k < ACTOR.rage;
-        boss.classList.toggle('rage', rage);
-        if (rage) boss.style.setProperty('--p', (0.5 + 0.5 * Math.sin(f * 0.15)).toFixed(2));
+      boss.classList.toggle('two', foes.length > 1);
+      bars.forEach((B, n) => {
+        const a = foes[n];
+        set(B.el, 'display', a ? '' : 'none');
+        if (!a) { B.a = null; return; }
+        if (B.a !== a) { B.a = a; B.lag = a.hp / a.hpMax; B.el.style.setProperty('--tint', css(a.tint)); }
+        text(B.b, a.name.zh); text(B.seal, a.seal); text(B.s, a.name.en.toUpperCase());
+        const k = clamp01(a.hp / a.hpMax);
+        if (f - (S.hitF[a.key] ?? -999) >= 20) B.lag = Math.max(k, B.lag - 0.006 * df);
+        if (B.lag < k) B.lag = k;
+        set(B.i, 'transform', `scaleX(${k.toFixed(4)})`); set(B.e, 'transform', `scaleX(${B.lag.toFixed(4)})`);
+        set(B.p, 'transform', `scaleX(${clamp01(a.poise / a.poiseMax).toFixed(4)})`);
+        const rage = !a.dead && game.actors.raged(a);
+        B.el.classList.toggle('rage', rage);
+        if (rage) B.el.style.setProperty('--p', (0.5 + 0.5 * Math.sin(f * 0.15)).toFixed(2));
+        const brk = a.state === 'stagger' && a.breakT > 0;               // 崩勢: the tag, a sweep draining over the break
+        B.el.classList.toggle('broken', brk);
+        if (brk) B.el.style.setProperty('--brk', clamp01(1 - a.stT / a.breakT).toFixed(3));
+      });
+
+      // Warning banner (top centre, under the boss bars): one line per boss attack winding up, the soonest on top —
+      // attack name · seconds to impact · a one-line hint the first 2 times each attack shows in a battle. An
+      // unblockable is flagged 「不可擋」 in red; a pincer is one combined line.
+      const lines = [];
+      for (const a of game.actors.list) {
+        const k = a.atk;
+        if (!k || !a.isFoe || a.state !== 'attack') continue;
+        const left = strikeFrame(k) - k.t;
+        if (left <= 0) continue;
+        const id = `${a.key}:${k.A.id}`;
+        if (S.warnSeq[a.key] !== k.seq) { S.warnSeq[a.key] = k.seq; S.warnN[id] = (S.warnN[id] || 0) + 1; }
+        lines.push({ a, k, left, hint: S.warnN[id] <= 2 });
       }
+      lines.sort((x, y) => x.left - y.left);
+      if (lines.length > 1 && lines.every((l) => l.k.pincer)) {           // pincer: one combined banner
+        const [x, y] = lines;
+        lines.length = 0;
+        lines.push({ a: x.a, k: x.k, left: x.left, hint: true, pincer: [x, y] });
+      }
+      // 「格開」 Parried: slams in over 4 sf, holds, gone by 50 sf
+      const pt = f - S.parryF;
+      set(parryEl, 'opacity', pt >= 0 && pt < 50 ? clamp01(Math.min(pt / 3, (50 - pt) / 14)).toFixed(2) : '0');
+      if (pt >= 0 && pt < 50) set(parryEl, 'transform', `translateX(-50%) scale(${(1 + 0.6 * Math.max(0, 1 - pt / 5)).toFixed(3)})`);
+      set(warnEl, 'opacity', lines.length && !inMusou ? '1' : '0');
+      warns.forEach((Wn, n) => {
+        const l = lines[n];
+        set(Wn.el, 'display', l ? '' : 'none');
+        if (!l) return;
+        const D = l.k.A, ub = !!D.unblockable || !!l.pincer?.some((o) => o.k.A.unblockable), nm = D.name || { zh: D.id, en: D.id };
+        const h = D.hint || HINTS[D.shape];
+        Wn.el.classList.toggle('ub', ub); Wn.el.classList.toggle('last', l.left <= 12);
+        Wn.el.style.setProperty('--tint', css(l.a.tint));
+        text(Wn.ub, l.pincer ? '夾擊' : ub ? UNBLOCK.zh : '');
+        text(Wn.b, l.pincer ? l.pincer.map((o) => (o.k.A.name || { zh: o.k.A.id }).zh).join('・') : nm.zh);
+        text(Wn.t, (l.left / 60).toFixed(1));
+        const en = l.pincer ? `Pincer: ${l.pincer.map((o) => (o.k.A.name || { en: o.k.A.id }).en).join(' + ')}` : nm.en;
+        text(Wn.s, !l.hint ? en : l.pincer ? `${en} · 找出兩者皆空之處 Find the spot both leave open`
+          : ub ? `${UNBLOCK.en} · ${en} · ${UNBLOCK.hint.zh} ${UNBLOCK.hint.en}` : `${en} · ${h.zh} ${h.en}`);
+      });
 
       // floating officer tags (DW8): ▼▼ right on the officer's head top, name + red HP bar stacked above it. Every
       // on-screen officer within 45 m gets one, scaled by camera distance (k 0.7-1, so CJK stays ≥ 17 px and Latin ≥ 9 px
@@ -446,7 +515,8 @@ export function createHud(root, game, camera) {
           x = a.x; y = a.y; z = a.z; hp = a.hp; hpMax = a.hpMax; nm = a.name; ally = !a.isFoe;
         }
         o.el.classList.toggle('ally', ally);
-        const inBar = j >= nOff && acts[j - nOff] === ba;
+        const inBar = j >= nOff && foes.includes(acts[j - nOff]);
+        o.el.style.setProperty('--tint', j >= nOff && acts[j - nOff].isFoe ? css(acts[j - nOff].tint) : '');
         o.el.classList.toggle('boss', inBar);                         // the boss bar names him: ▼▼ only (no body to stack)
         const dist = Math.hypot(x - h.x, z - h.z);
         if (dist >= HUD_TAG_R) return;                               // faded out (alpha < 0.05)

@@ -2,7 +2,10 @@
 // a boss, or an npc who stands by) gets the render half of a kit plus a boss attack table, without the hero's moveset,
 // Musou or effects palette (they never play the hero):
 //
-//   export const X = npcKit(def, set);      // NPCS.x.kit (./index.js)
+//   export const X = npcKit(def, set, boss);      // NPCS.x.kit (./index.js)
+//
+// boss = { tint, attacks }                  his own boss profile (the def file's BOSS): the duel tint and the class's
+//                                           attacks under his own names + his extra attacks (clip = a class move id)
 //
 // def = { build, chains, scale, reach }     the model def, as src/chars/defkit.js (fine voxels, chars/parts.js FV)
 // set = a weapon class (./sword.js, ./polearm.js) = {
@@ -21,7 +24,7 @@ import { buildDef } from '../../hero/model.js';
 import { chainSet } from '../../hero/secondary.js';
 import { carried } from '../defkit.js';
 
-export function npcKit(def, set) {
+export function npcKit(def, set, boss = {}) {
   const M = prepMoves(Object.fromEntries(set.attacks.map(({ clip, windup: w, active: a, recover: r, shape, lunge }) =>
     [clip, { frames: w + a + r, cancel: w + a + r, hits: [{ f: [w, w + a] }], lunge: lunge && shape !== 'leap' ? [[w, w + a, lunge]] : [] }])));
   const run = carried(set.carry);
@@ -30,6 +33,6 @@ export function npcKit(def, set) {
     runPose: (ph, k, out, lean) => run(runPose(ph, k, out, lean)),
     model: (rig) => buildDef(rig, def.build()),
     secondary: (scene, rig, mat) => chainSet(scene, rig, mat, def.chains()),
-    scale: def.scale, reach: def.reach, bossAttacks: set.attacks,
+    scale: def.scale, reach: def.reach, bossAttacks: boss.attacks || set.attacks, tint: boss.tint,
   };
 }

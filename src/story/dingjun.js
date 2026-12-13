@@ -23,7 +23,7 @@ export const SPK = {
   liubei: { name: { zh: '劉備', en: 'Liu Bei' }, seal: '劉', side: 'shu' },
   fazheng: { name: { zh: '法正', en: 'Fa Zheng' }, seal: '法', side: 'shu' },
   yuan: { name: { zh: '夏侯淵', en: 'Xiahou Yuan' }, seal: '淵', side: 'wei', char: 'xiahouyuan' },
-  zhanghe: { name: { zh: '張郃', en: 'Zhang He' }, seal: '郃', side: 'wei' },
+  zhanghe: { name: { zh: '張郃', en: 'Zhang He' }, seal: '郃', side: 'wei', char: 'zhanghe' },
   shang: { name: { zh: '夏侯尚', en: 'Xiahou Shang' }, seal: '尚', side: 'wei' },
   duxi: { name: { zh: '杜襲', en: 'Du Xi' }, seal: '襲', side: 'wei' },
   soldier: { name: { zh: '曹軍兵', en: 'Wei Soldier' }, seal: '兵', side: 'wei' },
@@ -31,6 +31,7 @@ export const SPK = {
 
 // officers (crowd.spawnOfficer). HP: a default officer has 520 (≈ 5 full combos); the boss ≈ 4.5× that, so the
 // summit duel runs ~1.5-2 min with a Musou or two, like a DW8 commander.
+const HE_HP = 1500;                              // 張郃 in the summit duo (a boss actor, NPC kit 'zhanghe'): breaks off at 25 %
 const YUAN_HP = 2400;                            // 夏侯淵: a boss actor (src/actors, NPC kit 'xiahouyuan'), × game.diff.officerHp
 export const OFF = {
   shang: { name: { zh: '夏侯尚', en: 'XIAHOU SHANG' }, hp: 650 },
@@ -158,7 +159,7 @@ export const BEATS = [
     obj: { zh: '擊破敵總大將 夏侯淵', en: 'Defeat the enemy commander, Xiahou Yuan', go: 'yuan' },
   },
 
-  // ---- 定軍山頂: 夏侯淵 (boss actor), the drums at half HP, the win on his fall (no retreat)
+  // ---- 定軍山頂: 夏侯淵 (boss actor), 張郃 joining him at 60 %, the drums at half HP, the win on his fall (no retreat)
   {
     when: { at: ['summit', 0, -0.35] },           // z ≈ 182: over the barricade (the ramp below it tops out at z ≈ 177)
     skip: { down: 'yuan' },
@@ -170,6 +171,18 @@ export const BEATS = [
         zhaoyun: ['趙子龍！長坂之恥，今日一併清算！', 'Zhao Zilong! Today I repay you for Changban!'] },
       { who: 'hero', huangzhong: ['老當益壯！夏侯淵，你的首級，老夫要定了！', 'Old, and only stronger for it! Xiahou Yuan, your head is mine!'],
         zhaoyun: ['夏侯淵，此山今日歸我大漢！', 'Xiahou Yuan, this mountain belongs to the Han today!'] },
+    ],
+  },
+  {
+    // officer duels: 張郃 rides back in from the eastern lines at 60 % — two officers at once (the attack token and, on
+    // 上級 / 修羅, pincers: actors.js). He breaks off at 25 % (he outlives 定軍山); whoever leaves first, the other enrages.
+    when: { below: ['yuan', 0.6] },
+    skip: { down: 'yuan' },
+    banner: { html: '<em>張郃</em> 自東圍馳援！', en: 'Zhang He rides in from the eastern lines!', dur: 170 },
+    actors: { he: { kit: 'zhanghe', role: 'boss', at: ['summit', 0.7, 0.2], hp: HE_HP, retreatAt: 0.25, name: { zh: '張郃', en: 'ZHANG HE' }, seal: '郃' } },
+    say: [
+      { who: 'zhanghe', zh: '夏侯將軍，末將來遲！東圍已定，此人交給我二人！', en: 'General Xiahou, forgive my lateness! The east is secure. We take him together!' },
+      { who: 'fazheng', zh: '張郃去而復返！二將輪番來攻，看清誰在蓄勢，擋開再反擊！', en: 'Zhang He is back! They strike in turns. Watch who is winding up, parry, then hit back!' },
     ],
   },
   {
@@ -186,7 +199,16 @@ export const BEATS = [
     ],
   },
   {
+    when: { down: 'he' },
+    skip: { down: 'yuan' },
+    say: [
+      { who: 'zhanghe', zh: '……此人不可力敵。夏侯將軍，恕末將先退，重整東圍！', en: '...He cannot be beaten head-on. General, I must fall back and hold the east!' },
+      { who: 'yuan', zh: '儁乂！……罷了，我一人足矣！', en: 'Junyi! ...So be it. I am enough alone!' },
+    ],
+  },
+  {
     when: { down: 'yuan' },
+    actor: { key: 'he', do: 'retreat' },          // (if he is still on the field: he withdraws with the army)
     win: true, waves: false, morale: 1,
     banner: { html: '敵總大將 <em>夏侯淵</em> 討取！', en: 'Enemy commander Xiahou Yuan has fallen!', dur: 260, big: true },
     say: [{ who: 'hero', huangzhong: ['老將黃忠，陣斬夏侯淵！', 'Old Huang Zhong has cut down Xiahou Yuan!'],

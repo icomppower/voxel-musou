@@ -1,0 +1,37 @@
+{
+ "frame": 408,
+ "hero": {
+  "hp": 342,
+  "state": "guard",
+  "musou": 18.7
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 336,
+   "state": "attack",
+   "atk": {
+    "id": "sweep",
+    "t": 71,
+    "w": 34
+   }
+  }
+ ],
+ "warn": [],
+ "warnOn": "0",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "1",
+ "dmg": [],
+ "parried": true,
+ "hpLost": 0,
+ "poise": 0.5,
+ "parries": 1
+}

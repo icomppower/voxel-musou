@@ -1,0 +1,35 @@
+{
+ "frame": 419,
+ "hero": {
+  "hp": 342,
+  "state": "idle",
+  "musou": 8.7
+ },
+ "bosses": [
+  {
+   "key": "duo0",
+   "hp": 3000,
+   "poise": 672,
+   "state": "attack",
+   "atk": {
+    "id": "spokes",
+    "t": 28,
+    "w": 36
+   }
+  }
+ ],
+ "warn": [
+  "裂地戟芒 0.1 Rending Spokes · 立於光隙之間 Stand between the spokes"
+ ],
+ "warnOn": "1",
+ "bars": [
+  {
+   "name": "呂布",
+   "tint": "#f5cf4a",
+   "broken": false,
+   "rage": false
+  }
+ ],
+ "parry": "0",
+ "dmg": []
+}
