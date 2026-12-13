@@ -7,13 +7,14 @@
 //   Q / E   yaw with a short ramp: 0.9 rad/s on the tap (fine nudge) → 2.6 rad/s after ≈0.35 s held (DW8 pad feel)
 //   pad     right stick yaw + pitch, cubic response, rate eased over ≈4 steps (no twitch off the deadzone)
 //   R / L1 / L2   'target': recenter behind the hero, or onto the nearest officer (camera.js)
+// Guard (hero/guard.js): U / L1 held = out.held.guard, its press = out.pressed.guard (L1's press still recenters).
 import { on } from './events.js';
 
-const ACTIONS = ['attack', 'charge', 'jump', 'dodge', 'musou', 'target'];
+const ACTIONS = ['attack', 'charge', 'jump', 'dodge', 'musou', 'target', 'guard'];
 
 const KEYMAP = {
   KeyJ: 'attack', KeyK: 'charge', Space: 'jump', KeyL: 'dodge',
-  ShiftLeft: 'dodge', ShiftRight: 'dodge', KeyI: 'musou', KeyR: 'target',
+  ShiftLeft: 'dodge', ShiftRight: 'dodge', KeyI: 'musou', KeyR: 'target', KeyU: 'guard',
 };
 const MOVEKEYS = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
@@ -21,6 +22,7 @@ const MOVEKEYS = {
 };
 // Gamepad (standard mapping): A/× jump, X/□ attack, Y/△ charge, B/○ musou, R1/R2 dodge, L1/L2 camera target / recenter.
 const PADMAP = { 0: 'jump', 2: 'attack', 3: 'charge', 1: 'musou', 5: 'dodge', 7: 'dodge', 4: 'target', 6: 'target' };
+const PADHOLD = { 4: 'guard' };          // held pad buttons (also latched as a press): L1 guards while it recenters
 const LOOK = {
   mouseYaw: 0.0024, mousePitch: 0.0018,   // rad per px of pointer-lock movement
   keyRate: [0.9, 2.6], keyRamp: 21,        // Q/E: rad/s on the tap → held, steps to reach full rate
@@ -28,7 +30,7 @@ const LOOK = {
 };
 
 export function createInput() {
-  const dev = { held: {}, latch: {}, keys: new Set(), lookX: 0, lookY: 0, pad: {}, keyT: 0, padYaw: 0, padPitch: 0 };
+  const dev = { held: {}, latch: {}, keys: new Set(), lookX: 0, lookY: 0, pad: {}, padHold: {}, padHeld: {}, keyT: 0, padYaw: 0, padPitch: 0 };
   const out = { mx: 0, my: 0, orbit: 0, tilt: 0, pressed: {}, held: {} };
   const canvas = document.getElementById('c'), menu = document.getElementById('menu');
   // noLock: a click's lock request was refused (sandboxed frame, lock cooldown): clicks attack until the next battle /
@@ -92,6 +94,11 @@ export function createInput() {
       if (down && !dev.pad[btn]) dev.latch[a] = true;
       dev.pad[btn] = down;
     }
+    for (const [btn, a] of Object.entries(PADHOLD)) {
+      const down = !!(p.buttons[btn] && p.buttons[btn].pressed);
+      if (down && !dev.padHold[btn]) dev.latch[a] = true;
+      dev.padHold[btn] = down; dev.padHeld[a] = down;
+    }
     return p;
   }
 
@@ -120,7 +127,7 @@ export function createInput() {
     orbit -= dev.lookX * LOOK.mouseYaw; tilt += dev.lookY * LOOK.mousePitch; dev.lookX = dev.lookY = 0;
     for (const a of ACTIONS) {
       out.pressed[a] = !!dev.latch[a];
-      out.held[a] = !!dev.held[a];
+      out.held[a] = !!dev.held[a] || (!!pad && !!dev.padHeld[a]);
       dev.latch[a] = false;
     }
     const len = Math.hypot(mx, my);
